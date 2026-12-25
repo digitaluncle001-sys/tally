@@ -35,14 +35,14 @@ The setup above is done once, by the owner. Everyone else opens the link, taps C
 - It uses one file in Drive. Akosile can only see files it created.
 - Two devices are joined record by record. The newer edit wins.
 - Records go straight from the browser to Drive. The server only handles the Google sign-in.
-- If `GOOGLE_CLIENT_SECRET` changes, everyone connects again. No records are lost.
+- If `GOOGLE_CLIENT_SECRET` changes, everyone connects again. No records are lost, but a journal password forgotten at that moment can only be reset with the written code, so avoid changing it.
 
 ## Files
 - To switch a whole section on or off for a person, see `hide` in `app.js`
 - `app.js`: everything the app does. New sections go in `TABS` and `VIEWS`
 - `style.css`, `index.html`, `privacy.html`: look and pages
 - `journal.js`: the private journal. Entries are encrypted in the browser (AES-GCM, key locked with PBKDF2)
-- `api/`: Google sign-in
+- `api/`: Google sign-in, speech, and the journal password reset
 - `archivo*.woff2`: the Archivo font, under the licence in `archivo-LICENSE.txt`
 - `sw.js`: opens the app without internet
 
