@@ -20,7 +20,7 @@ const sum=a=>Math.round(a.reduce((t,e)=>t+e.amt,0)*100)/100;
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const I=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
-const ico={home:I('<path d="M4 11 12 4l8 7v9H4z"/>'),money:I('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'),books:I('<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>'),more:I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'),
+const ico={home:I('<path d="M4 11 12 4l8 7v9H4z"/>'),money:I('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'),books:I('<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>'),more:I('<path d="M4 7h16M4 12h16M4 17h10"/>'),
 mic:I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),theme:I('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M15 6v12M18 8v8"/>'),l:I('<path d="m14 6-6 6 6 6"/>'),r:I('<path d="m10 6 6 6-6 6"/>')};
 
 /* ---------- categories ---------- */
@@ -34,7 +34,7 @@ const HINTS=[['Fuel and power',/\b(fuel|petrol|diesel|gen|generator|nepa|phcn|el
 const HINTIN=[['Salary',/\b(salary|wages?|payroll)\b/],['Client work',/\b(client|project|invoice|gig|freelance|contract)\b/],['Business',/\b(sales?|business|customer|profit)\b/],['Gift',/\b(gift|dash|birthday)\b/]];
 
 /* ---------- saved data ---------- */
-let S={entries:[],books:[],cats:{out:[],in:[]},theme:'',backup:'',del:{}};
+let S={entries:[],books:[],cats:{out:[],in:[]},theme:'',backup:'',del:{},words:[]};
 const str=(v,n)=>String(v??'').slice(0,n), okD=s=>/^\d{4}-\d\d-\d\d$/.test(s);
 function clean(d){ // accepts only what we understand, from storage or a backup file
   const id=v=>/^[\w-]{1,40}$/.test(v)?v:uid();
@@ -42,6 +42,7 @@ function clean(d){ // accepts only what we understand, from storage or a backup 
   books:(Array.isArray(d.books)?d.books:[]).filter(b=>b&&b.title).map(b=>({id:id(b.id),title:str(b.title,160),author:str(b.author,120),done:b.done===true,finished:okD(b.finished)?b.finished:'',added:+b.added||1,u:+b.u||1,...(b.demo&&{demo:1}),
     notes:(Array.isArray(b.notes)?b.notes:[]).filter(n=>n&&n.text).map(n=>({id:id(n.id),text:str(n.text,200000),at:+n.at||1,how:n.how==='voice'?'voice':'typed',u:+n.u||+n.at||1}))})),
   cats:{out:[],in:[],...Object.fromEntries(['out','in'].map(t=>[t,(Array.isArray(d.cats?.[t])?d.cats[t]:[]).map(c=>str(c,40)).filter(Boolean)]))},theme:d.theme==='light'||d.theme==='dark'?d.theme:'',backup:okD(d.backup)?d.backup:'',
+  words:(Array.isArray(d.words)?d.words:[]).filter(w=>w&&w.say).map(w=>({id:id(w.id),hear:str(w.hear,60).trim(),say:str(w.say,60).trim(),u:+w.u||1})),
   del:Object.fromEntries(Object.entries(d.del&&typeof d.del==='object'?d.del:{}).filter(([k,v])=>/^[\w-]{1,40}$/.test(k)&&+v>0).map(([k,v])=>[k,+v]))}}
 function load(){try{const r=localStorage.getItem(KEY);if(r){S=clean(JSON.parse(r));return true}}catch{}return false}
 const store=()=>localStorage.setItem(KEY,JSON.stringify(S));
@@ -62,29 +63,69 @@ function parse(s){
   let p;do{p=w;w=w.replace(/^(i|just|spent|paid|bought|used|received|earned|on|for|from|of|got)\b\s*/i,'').replace(/\s*\b(on|for|from|naira|paid me|sent me|gave me|came in)$/i,'').replace(/^[\s,.:-]+|[\s,.:-]+$/g,'')}while(p!==w);
   return {t,amt:best?Math.round(best.v*100)/100:0,what:cap(w).slice(0,120),date}}
 
-/* ---------- speech to text ---------- */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let mic=null;
-function stopMic(){if(mic){const m=mic;mic=null;try{m.rec.stop()}catch{}m.done()}}
+/* ---------- speech to text ----------
+   Two ways. If the site has a speech key (see README), the recording goes to Whisper, which copes better with names.
+   If not, the browser's own speech service is used. Both then get the person's own corrections. */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let mic=null,whisper=false,learn=[];
+if(!window.claude)fetch('/api/transcribe').then(r=>r.ok?r.json():{}).then(j=>{whisper=!!j.on&&!!window.MediaRecorder&&!!navigator.mediaDevices?.getUserMedia}).catch(()=>{});
+const rx=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+');
+function fix(t){for(const w of S.words)if(w.hear)t=t.replace(new RegExp('(^|[^\\p{L}\\p{N}])'+rx(w.hear)+'(?![\\p{L}\\p{N}])','giu'),(m,a)=>a+w.say);return t}
+function hint(long){const names=S.words.map(w=>w.say).slice(-40).join(', '),b=curBook();
+  if(long&&b)return `Notes on the book ${b.title}${b.author?' by '+b.author:''}.${names?' '+names+'.':''}`;
+  return `Fuel 15,000 naira. ${[...new Set(S.entries.slice(-60).map(e=>e.what))].slice(-20).join(', ')}. ${names}`}
+const label=(btn,t)=>{const l=btn.querySelector('span');if(l)l.textContent=t};
+const rest=btn=>{btn.classList.remove('on');btn.disabled=false;btn.setAttribute('aria-pressed','false');label(btn,'Speak')};
+function stopMic(){if(mic){const m=mic;mic=null;m.stop()}}
 function listen(btn,box,long){
   if(mic){const same=mic.btn===btn;stopMic();if(same)return}
+  if(whisper)return record(btn,box,long);
   if(!SR){box.focus();toast("This browser can't turn speech into text. Tap the mic on your phone keyboard instead.");return}
-  const me={btn,done(){btn.classList.remove('on');btn.setAttribute('aria-pressed','false');const l=btn.querySelector('span');if(l)l.textContent='Speak'}};
-  let base=box.value.trim();mic=me;
-  const start=()=>{const r=me.rec=new SR();r.lang='en-NG';r.continuous=long;r.interimResults=true;let now='';
-    r.onresult=e=>{const f=[];let live='';for(const x of e.results){const s=x[0].transcript.trim();if(!s)continue;
+  let base=box.value.trim(),rec;const me=mic={btn,stop(){try{rec.stop()}catch{}rest(btn);if(box.isConnected&&box.value){put(box,fix(box.value));if(long)box.dataset.raw=box.value}}};
+  const start=()=>{const r=rec=new SR();r.lang='en-NG';r.continuous=long;r.interimResults=true;let now='';
+    r.onresult=e=>{if(mic!==me)return;const f=[];let live='';for(const x of e.results){const s=x[0].transcript.trim();if(!s)continue;
         if(x.isFinal){const l=f[f.length-1];if(l&&s.toLowerCase().startsWith(l.toLowerCase()))f[f.length-1]=s;else f.push(s)}else live+=' '+s} // some Android phones repeat earlier words
       now=(f.join(' ')+live).replace(/\s+/g,' ').trim();if(!box.isConnected)return stopMic();
-      box.value=[base,now].filter(Boolean).join(long&&base?'\n':' ');box.dispatchEvent(new Event('input',{bubbles:true}))};
+      put(box,[base,now].filter(Boolean).join(long&&base?'\n':' '))};
     r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;if(mic===me)stopMic();
       toast(e.error==='network'?'Speech needs internet. You can type it for now.':"The mic isn't allowed here. Tap the mic on your phone keyboard, or type it.")};
     r.onend=()=>{if(mic!==me)return;base=box.value.trim();if(long)setTimeout(()=>{if(mic===me)try{start()}catch{stopMic()}},250);else stopMic()};
     r.start()};
-  btn.classList.add('on');btn.setAttribute('aria-pressed','true');const l=btn.querySelector('span');if(l)l.textContent='Stop';
+  btn.classList.add('on');btn.setAttribute('aria-pressed','true');label(btn,'Stop');
   if(long)box.dataset.voice='1';
   try{start()}catch{stopMic()}}
+const put=(box,t)=>{box.value=t;box.dispatchEvent(new Event('input',{bubbles:true}))};
+async function record(btn,box,long){
+  const book=long?curBook()?.id:'',words=hint(long);let gone=false,rec,stream,clock;const me=mic={btn,stop(){gone=true;clearInterval(clock);if(rec&&rec.state!=='inactive')rec.stop();else{stream?.getTracks().forEach(t=>t.stop());rest(btn)}}};
+  btn.classList.add('on');btn.setAttribute('aria-pressed','true');label(btn,'Stop');
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+  catch{if(mic===me)stopMic();toast("The mic isn't allowed. Allow it in your browser settings, or type it.");return}
+  if(gone){stream.getTracks().forEach(t=>t.stop());return}
+  const type=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
+  rec=new MediaRecorder(stream,{...(type&&{mimeType:type}),audioBitsPerSecond:32000});const bits=[],t0=Date.now();let size=0;
+  rec.ondataavailable=e=>{bits.push(e.data);size+=e.data.size;if(size>3.6e6&&mic===me){stopMic();toast('That is the limit for one go. Tap Speak again to carry on.')}};
+  rec.onstop=()=>{clearInterval(clock);stream.getTracks().forEach(t=>t.stop());if(mic===me)mic=null;rest(btn);
+    if(Date.now()-t0<700)return toast('That was too short. Tap the mic, talk, then tap it again.');write(new Blob(bits,{type:(rec.mimeType||type||'audio/webm').split(';')[0]}),{btn,box,long,book,words})};
+  rec.start(1000);clock=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);label(btn,`Stop ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`)},500)}
+async function write(blob,o){ // the recording is held until its words are safe
+  o.btn.disabled=true;label(o.btn,'Writing');if(!o.long)toast('Writing it down');
+  try{const f=new FormData();f.set('file',blob,'note');f.set('prompt',o.words);
+    const r=await fetch('/api/transcribe',{method:'POST',headers:{'X-Akosile':'1'},body:f});if(!r.ok)throw Error(r.status===429?'busy':'');
+    const text=fix((await r.json()).text||'');rest(o.btn);if(!text)return toast('I did not hear any words. Try again, closer to the phone.');
+    const box=o.box.isConnected?o.box:o.long?(curBook()?.id===o.book?$('note'):null):$('q');
+    if(box){const t=[box.value.trim(),text].filter(Boolean).join(o.long?'\n':' ');put(box,t);if(o.long){box.dataset.voice='1';box.dataset.raw=t}else $('toast').replaceChildren()}
+    else if(o.long){const k=DRAFT+o.book;localStorage.setItem(k,[localStorage.getItem(k)||'',text].filter(Boolean).join('\n'));toast('Your spoken note is waiting in the book.')}
+  }catch(e){rest(o.btn);toast(e.message==='busy'?'Too many voice notes at once. Wait a minute.':'Could not write it down. Your recording is still here.','Try again',()=>write(blob,o))}}
+/* When someone corrects a spoken note, find the words that changed, so they can be fixed by themselves next time */
+function changes(a,b){const w=t=>t.split(/\s+/).filter(Boolean),bare=t=>t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,''),A=w(a),B=w(b);if(A.length>600||B.length>600)return[];
+  const L=Array.from({length:A.length+1},()=>new Uint16Array(B.length+1));for(let i=A.length;i--;)for(let j=B.length;j--;)L[i][j]=bare(A[i])===bare(B[j])?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  if(L[0][0]<A.length*.4)return[];const out=[];let i=0,j=0,p=[],q=[];
+  const end=()=>{const x=bare(p.join(' ')),y=bare(q.join(' '));if(p.length&&q.length&&p.length<5&&q.length<5&&x!==y&&x.length>2&&y&&!/\d/.test(x+y)&&!S.words.some(k=>k.hear.toLowerCase()===x.toLowerCase()))out.push({hear:x,say:y});p=[];q=[]};
+  while(i<A.length||j<B.length){if(i<A.length&&j<B.length&&bare(A[i])===bare(B[j])){end();i++;j++}else if(j>=B.length||(i<A.length&&L[i+1][j]>=L[i][j+1]))p.push(A[i++]);else q.push(B[j++])}end();return out.slice(0,4)}
 
 /* Counts drawn as tally marks, five to a bundle, up to 25 */
-const marks=n=>{const m=Math.min(n,25);let h='';for(let i=0;i<m;i+=5){const k=Math.min(5,m-i),c=Math.min(k,4);h+=`<svg class="tm" viewBox="0 0 ${k===5?34:c*7+1} 24">${[...Array(c)].map((_,j)=>`<path d="M${(k===5?6:4)+j*7} 3v18"/>`).join('')}${k===5?'<path class="x" d="M2 18 32 6"/>':''}</svg>`}return `<span class="tms" aria-hidden="true">${h}</span>`};
+const marks=(n,max=25,draw)=>{const m=Math.min(n,max);let h='';for(let i=0;i<m;i+=5){const k=Math.min(5,m-i),c=Math.min(k,4);h+=`<svg class="tm" viewBox="0 0 ${k===5?34:c*7+1} 24">${[...Array(c)].map((_,j)=>`<path d="M${(k===5?6:4)+j*7} 3v18"/>`).join('')}${k===5?'<path class="x" d="M2 18 32 6"/>':''}</svg>`}return `<span class="tms${draw?' draw':''}" aria-hidden="true">${h}</span>`};
+let fresh=false;
+const days=m=>new Set([...S.entries.map(e=>e.date),...S.books.flatMap(b=>b.notes.map(n=>iso(new Date(n.at))))].filter(d=>d.startsWith(m)&&d<=today())).size;
 
 /* ---------- screens ---------- */
 const TABS=[['home','Home'],['money','Money'],['books','Books'],['more','More']];
@@ -93,6 +134,14 @@ const inPer=e=>per==='all'||e.date.startsWith(per==='year'?ym.slice(0,4):ym);
 const perName=()=>per==='all'?'All time':per==='year'?ym.slice(0,4):say(ym,{month:'long',year:'numeric'});
 const group=(a,k)=>{const m=new Map();for(const e of a){const x=k(e);m.has(x)?m.get(x).push(e):m.set(x,[e])}return [...m]};
 const entryRow=e=>`<li><button class="item" data-act="edit" data-id="${esc(e.id)}"><span><b>${esc(e.what||e.cat)}</b><small>${esc(e.cat)}</small></span><span class="fig ${e.t==='in'?'green':''}">${e.t==='in'?'+':''}${naira(e.amt)}</span></button></li>`;
+const quick=`<form class="quick" id="quick"><input id="q" aria-label="What did you spend or receive?" placeholder="Fuel 15k" autocomplete="off"><button class="icon" type="button" data-act="micq" aria-label="Say it" aria-pressed="false">${ico.mic}</button><button class="btn">Add</button></form>`;
+const welcome=()=>`<section class="hero hello"><svg class="art" viewBox="0 0 320 150" aria-hidden="true"><path d="M40 88v44M100 60v72M160 76v56M220 30v102" stroke-width="22"/><path class="x" d="M14 122 290 52" stroke-width="16"/></svg>
+  <h1>Write it down once. Remember it always.</h1><p>Akosile keeps what you spend, what comes in, and what the books you read left with you. Start with the last thing you paid for.</p>${quick}
+  <div class="row"><button class="ghost" data-act="newBook">Add a book</button><button class="ghost" data-act="demo">See it with examples</button></div></section>
+  <div class="cols three"><section class="card"><h2>Say it or type it</h2><p>"Fuel 15k" is enough. Akosile works out the amount and the category.</p></section><section class="card"><h2>See the pattern</h2><p>It counts what you keep buying, in tally marks, and shows where most of your money goes.</p></section><section class="card"><h2>It is yours</h2><p>No sign-up. Your records stay on your phone and in your own Google Drive.</p>${window.claude||drive.on||drive.err==='setup'?'':'<button class="link" data-act="connect">I have used Akosile before</button>'}</section></div>`;
+/* Books on a shelf, counted like a tally: four stand, the fifth leans */
+const shelf=()=>{const h=b=>[...b.id].reduce((n,c)=>n+c.charCodeAt(0),0),l=[...S.books].sort((a,b)=>b.done-a.done||(a.finished||'').localeCompare(b.finished||'')||a.added-b.added);let n=0;
+  return `<div class="shelf" tabindex="0" role="group" aria-label="Your shelf">${l.map(b=>{if(b.done)n++;const five=b.done&&n%5===0;return `<a href="#book-${esc(b.id)}" class="${b.done?five?'five':'s'+n%5:'open'}" style="height:${128+h(b)%5*9}px"><span>${esc(b.title)}</span></a>`}).join('')}</div>`};
 const VIEWS={
 home(){
   const now=S.entries.filter(inPer),out=now.filter(e=>e.t==='out'),spent=sum(out),got=sum(now.filter(e=>e.t==='in')),left=Math.round((got-spent)*100)/100;
@@ -102,11 +151,14 @@ home(){
     if(prev)cmp=x===0?`Same as ${mn}${cur?' by this day':''}.`:`${naira(Math.abs(x))} ${x>0?'more':'less'} than ${mn}${cur?' by this day':''}.`}
   const keep=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(90)&&e.date<=today()),e=>(e.what||e.cat).toLowerCase().trim()).filter(([,a])=>a.length>2).map(([,a])=>[a[a.length-1].what||a[0].cat,a.length,sum(a)]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).slice(0,5);
   const last=per==='year'?ym.slice(0,4)+'-12':ym,cnt=per==='year'?12:6,ms=[...Array(cnt)].map((_,i)=>shift(last,i-cnt+1)).map(m=>[m,sum(S.entries.filter(e=>e.t==='out'&&e.date.startsWith(m)))]),mx=Math.max(1,...ms.map(m=>m[1]));
-  return `<section class="hero" aria-label="Summary"><form class="quick" id="quick"><input id="q" aria-label="What did you spend or receive?" placeholder="Fuel 15k" autocomplete="off"><button class="icon" type="button" data-act="micq" aria-label="Say it" aria-pressed="false">${ico.mic}</button><button class="btn">Add</button></form>
-  <div class="row between"><div class="chips">${[['month','Month'],['year','Year'],['all','All time']].map(([k,l])=>`<button class="chip" data-act="per" data-v="${k}" aria-pressed="${per===k}">${l}</button>`).join('')}</div>
-  <div class="row" style="gap:0">${per==='all'?'':`<button class="icon" data-act="step" data-v="-1" aria-label="Earlier">${ico.l}</button><b>${perName()}</b><button class="icon" data-act="step" data-v="1" aria-label="Later">${ico.r}</button>`}</div></div>
+  if(!S.entries.length&&!S.books.length)return welcome();
+  const wrote=per==='month'?days(ym):0,drawn=fresh;fresh=false;
+  return `<section class="hero" aria-label="Summary"><div class="row between tight"><div class="chips">${[['month','Month'],['year','Year'],['all','All']].map(([k,l])=>`<button class="chip" data-act="per" data-v="${k}" aria-pressed="${per===k}">${l}</button>`).join('')}</div>
+  <div class="row" style="gap:0">${per==='all'?'':`<button class="icon" data-act="step" data-v="-1" aria-label="Earlier">${ico.l}</button><b>${per==='year'?perName():say(ym,{month:'short',year:'numeric'})}</b><button class="icon" data-act="step" data-v="1" aria-label="Later">${ico.r}</button>`}</div></div>
   <div><p class="lab">Total spent, ${perName()}</p><p class="fig xl">${naira(spent)}</p>${cmp?`<p class="muted" style="margin-top:8px">${cmp}</p>`:''}</div>
-  <div class="two"><div><p class="lab">Came in</p><p class="fig">${naira(got)}</p></div><div><p class="lab">${left<0?'Overspent by':'Left'}</p><p class="fig">${naira(Math.abs(left))}</p></div></div></section>
+  <div class="two"><div><p class="lab">Came in</p><p class="fig">${naira(got)}</p></div><div><p class="lab">${left<0?'Overspent by':'Left'}</p><p class="fig">${naira(Math.abs(left))}</p></div></div>
+  ${quick}
+  ${wrote?`<div class="wrote">${marks(wrote,31,drawn)}<span>${plural(wrote,'day')} written down in ${say(ym,{month:'long'})}</span></div>`:''}</section>
   <h1>${cats.length?esc(cats[0][0])+' took the most':S.entries.length?'Nothing spent here yet':'Know where your money goes'}</h1>
   <div class="home"><section class="card"><h2>Where it went</h2>
     ${cats.length?`<div>${cats.map(([c,v,n],i)=>`<button class="bar ${i?'':'first'}" data-act="cat" data-v="${esc(c)}"><span><span>${esc(c)}</span><span>${naira(v)} <span class="muted">${Math.round(v/spent*100)}%</span></span></span><i><u style="width:${v/spent*100}%"></u></i></button>`).join('')}</div>`:'<p class="muted">Type something like "Bolt 3,500" above and tap Add.</p>'}
@@ -115,18 +167,21 @@ home(){
     <section class="card"><h2>Spent by month</h2><div class="months">${ms.map(([m,v])=>`<button data-act="month" data-v="${m}" ${m===ym&&per==='month'?'aria-current="true"':''} aria-label="${say(m,{month:'long',year:'numeric'})}, ${naira(v)}">${cnt===6&&v?short(v):''}<u style="height:${v/mx*68}%"></u>${say(m,{month:'short'}).slice(0,3)}</button>`).join('')}</div></section>
   </div></div>`},
 money(){return `<div class="row between"><h1>Money</h1><button class="btn" data-act="new">Add</button></div>
-  <input id="mq" type="search" aria-label="Search money" placeholder="Search, e.g. fuel" value="${esc(fil.q)}">
+  ${S.entries.length?'':'<div class="empty"><h2>Nothing here yet</h2><p>Add the last thing you paid for. It takes one line.</p></div>'}<div class="home" style="grid-template-columns:minmax(0,1fr)" ${S.entries.length?'':'hidden'}><input id="mq" type="search" aria-label="Search money" placeholder="Search, e.g. fuel" value="${esc(fil.q)}">
   <div class="row"><div class="chips">${[['','All'],['out','Spent'],['in','Came in']].map(([k,l])=>`<button class="chip" data-act="ft" data-v="${k}" aria-pressed="${fil.t===k}">${l}</button>`).join('')}</div>
-  <select id="fc" aria-label="Category" style="width:auto;min-height:44px;padding:8px 12px"><option value="">Every category</option>${[...new Set(S.entries.map(e=>e.cat))].sort().map(c=>`<option ${c===fil.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div id="mlist" class="home" style="grid-template-columns:minmax(0,1fr)">${moneyList()}</div>`},
+  <select id="fc" aria-label="Category" style="width:auto;min-height:44px;padding:8px 12px"><option value="">Every category</option>${[...new Set(S.entries.map(e=>e.cat))].sort().map(c=>`<option ${c===fil.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div id="mlist" class="home" style="grid-template-columns:minmax(0,1fr)">${moneyList()}</div></div>`},
 books(){return `<div class="row between"><h1>Books</h1><button class="btn" data-act="newBook">Add a book</button></div>
-  ${(y=>{const n=S.books.filter(b=>b.done&&(b.finished||'').startsWith(y)).length;return n?`<div class="row">${marks(n)}<b>${plural(n,'book')} read in ${y}</b></div>`:''})(today().slice(0,4))}
+  ${S.books.length?shelf():''}${(y=>{const n=S.books.filter(b=>b.done&&(b.finished||'').startsWith(y)).length;return n?`<div class="row">${marks(n)}<b>${plural(n,'book')} read in ${y}</b></div>`:''})(today().slice(0,4))}
   ${S.books.length?`<input id="bq" type="search" aria-label="Search books and notes" placeholder="Search every book and note" value="${esc(bq)}">`:''}<div id="blist" class="books">${bookList()}</div>`},
 more(){return `<div><h1>Yours to keep</h1><p style="margin-top:8px">Akosile, from the Yoruba <span style="font-family:system-ui,sans-serif">àkọsílẹ̀</span>: what has been written down.</p></div><div class="cols">
   <section class="card" id="driveCard">${driveCard()}</section>
+  <section class="card"><h2>Words it gets wrong</h2><p class="muted">Teach it names and words it keeps missing when you speak. Leave the first box empty to just give it a name to know.</p>
+    ${S.words.length?`<ul>${S.words.map(w=>`<li class="item"><span class="swap">${w.hear?esc(w.hear)+' '+ico.r:''}<b>${esc(w.say)}</b></span><button class="link" data-act="delWord" data-id="${esc(w.id)}">Remove</button></li>`).join('')}</ul>`:''}
+    <form id="wordForm" class="pair"><label class="f">It writes<input id="wHear" maxlength="60" autocomplete="off" placeholder="glad well"></label><label class="f">It should be<input id="wSay" maxlength="60" autocomplete="off" placeholder="Gladwell"></label><button class="ghost">Teach it</button></form></section>
   <section class="card"><h2>Take it out</h2><p class="muted">The money file opens in Excel or Google Sheets.</p><button class="ghost" data-act="csv">Download money (CSV)</button><button class="ghost" data-act="txt">Download book notes (text)</button></section>
   <section class="card"><h2>Your own copy</h2><p class="muted">A file you keep yourself. You do not need this once Google Drive is connected.</p><p><b>Last downloaded:</b> ${S.backup?day(S.backup):'never'}</p><button class="ghost" data-act="backup">Download backup</button><button class="ghost" data-act="restore">Restore from a backup</button></section>
   <section class="card"><h2>Put it on your home screen</h2><p>Android: open the browser menu, then "Add to Home screen". iPhone: tap Share, then "Add to Home Screen". On iPhone, do this first, then connect Google Drive from the home screen app.</p></section>
-  <section class="card"><h2>Privacy</h2><p>Your records stay between this device and your own Google Drive. Anyone you share the link with starts with their own empty Akosile. When you tap the mic, your phone's browser may send the sound to Google or Apple to turn it into words. Akosile keeps the words, not the sound.</p><a class="link" href="privacy.html">Read the privacy page</a></section>
+  <section class="card"><h2>Privacy</h2><p>Your records stay between this device and your own Google Drive. Anyone you share the link with starts with their own empty Akosile. When you tap the mic, the sound goes to ${whisper?'a speech service called Groq':'Google or Apple, through your browser,'} to be turned into words. Akosile keeps the words, not the sound.</p><a class="link" href="privacy.html">Read the privacy page</a></section>
   <section class="card"><h2>Start over</h2><p class="muted">This removes everything on this device${drive.on?' and in your Drive backup':''}.</p><button class="ghost red" data-act="wipe">Delete everything</button></section></div>`}};
 function moneyList(){const q=fil.q.toLowerCase();const a=S.entries.filter(e=>(!fil.t||e.t===fil.t)&&(!fil.cat||e.cat===fil.cat)&&(!q||(e.what+' '+e.cat).toLowerCase().includes(q))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.id<b.id?1:-1);
   if(!a.length)return `<div class="empty"><h2>${S.entries.length?'No match':'Nothing here yet'}</h2><p>${S.entries.length?'Try another word or category.':'Add the last thing you paid for.'}</p></div>`;
@@ -139,6 +194,7 @@ function bookList(){const q=bq.toLowerCase();if(!S.books.length)return `<div cla
 function bookView(b){let d='';try{d=localStorage.getItem(DRAFT+b.id)||''}catch{}
   return `<div><a class="link" href="#books" style="display:inline-flex;align-items:center;text-decoration:none">${ico.l} All books</a><h1>${esc(b.title)}</h1><div class="row" style="margin-top:10px"><span>${esc(b.author)}</span><span class="tag ${b.done?'ok':''}">${b.done?'Read'+(b.finished?', '+say(b.finished,{day:'numeric',month:'short',year:'numeric'}):''):'Reading'}</span><button class="link" data-act="editBook" data-id="${esc(b.id)}">Edit</button></div></div>
   <form class="card" id="noteForm" data-id="${esc(b.id)}"><h2>What stayed with you?</h2><textarea id="note" aria-label="New note" placeholder="Tap Speak and talk, type it, or paste a chat you had about the book.">${esc(d)}</textarea><div class="row"><button class="ghost" style="min-height:56px" type="button" data-act="micn" aria-pressed="false">${ico.mic}<span>Speak</span></button><button class="btn">Save note</button></div></form>
+  ${learn.length?`<section class="card" aria-live="polite"><h2>Should I remember these?</h2><p class="muted">You changed them after speaking. Tap Always and they will be written your way next time.</p>${learn.map((w,i)=>`<div class="row between"><span class="swap">${esc(w.hear)} ${ico.r}<b>${esc(w.say)}</b></span><span class="row"><button class="ghost" data-act="keepWord" data-v="${i}">Always</button><button class="link" data-act="skipWord" data-v="${i}">No</button></span></div>`).join('')}</section>`:''}
   ${b.notes.length?[...b.notes].reverse().map(n=>`<article class="card note" id="n-${esc(n.id)}"><p>${esc(n.text)}</p><div class="row between"><span class="muted">${n.how==='voice'?'Spoken':'Written'}, ${new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}</span><span class="row"><button class="link" data-act="editNote" data-id="${esc(n.id)}">Edit</button><button class="link" data-act="delNote" data-id="${esc(n.id)}">Delete</button></span></div></article>`).join(''):'<p class="muted">Your notes on this book will show here.</p>'}`}
 
 const curBook=()=>S.books.find(b=>'#book-'+b.id===location.hash);
@@ -146,7 +202,8 @@ function render(top){stopMic();const b=curBook();let tab=b?'books':location.hash
   if(S.theme)document.documentElement.dataset.theme=S.theme;
   $('nav').innerHTML=TABS.map(([k,l])=>`<a href="#${k}" ${k===tab?'aria-current="page"':''}>${ico[k]}${l}</a>`).join('');
   const demo=S.entries.some(e=>e.demo)||S.books.some(x=>x.demo),n=S.entries.length+S.books.length;
-  $('banner').innerHTML=demo?'<div class="warn"><span>These are example records, so you can see how it works.</span><button class="ghost" data-act="undemo">Clear examples</button></div>':!n&&!drive.on?`<div class="warn"><span>New here? Look around with examples. Changed phones? Connect Google Drive to get your records back.</span><span class="row"><button class="ghost" data-act="demo">Show examples</button>${window.claude||drive.err==='setup'?'':'<button class="ghost" data-act="connect">Connect</button>'}</span></div>`:drive.err==='expired'?'<div class="warn"><span>Google Drive backup has stopped. Connect it again to carry on.</span><button class="ghost" data-act="connect">Connect again</button></div>':!drive.on&&drive.err!=='setup'&&!window.claude?'<div class="warn"><span>Connect Google Drive once, so a lost phone does not take your records.</span><button class="ghost" data-act="connect">Connect</button></div>':!drive.on&&n>14&&(!S.backup||S.backup<ago(30))?'<div class="warn"><span>No backup in the last 30 days.</span><button class="ghost" data-act="backup">Download backup</button></div>':'';
+  const bar=(t,act,l)=>`<div class="warn"><span>${t}</span><button class="ghost" data-act="${act}">${l}</button></div>`;
+  $('banner').innerHTML=drive.err==='expired'?bar('Google Drive backup has stopped.','connect','Connect again'):demo?bar('These are examples','undemo','Clear them'):tab!=='home'||b||!n||drive.on?'':drive.err!=='setup'&&!window.claude&&n>2?bar('Keep these safe if your phone is lost','connect','Connect Drive'):n>14&&(!S.backup||S.backup<ago(30))?bar('No backup in the last 30 days','backup','Download'):'';
   $('view').innerHTML=b?bookView(b):VIEWS[tab]();if(top)scrollTo(0,0)}
 let tt;function toast(m,label,fn){clearTimeout(tt);const t=$('toast');t.replaceChildren(document.createElement('span'));t.firstChild.textContent=m;if(label){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{t.replaceChildren();fn()};t.append(b)}tt=setTimeout(()=>t.replaceChildren(),label?8000:5000)}
 function remove(get,id,msg){const l=get(),i=l?l.findIndex(x=>x.id===id):-1;if(i<0)return;const[x]=l.splice(i,1);S.del[id]=Date.now();save();
@@ -185,6 +242,7 @@ $('restore').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.
   try{const raw=JSON.parse(await f.text());if(!raw||!Array.isArray(raw.entries)||!Array.isArray(raw.books))throw 0;const d=clean(raw);let n=0;
     const now=Date.now(),fresh=x=>{x.u=now;delete S.del[x.id];n++;return x};for(const e of d.entries)if(!S.entries.some(x=>x.id===e.id))S.entries.push(fresh(e));
     for(const b of d.books){const o=S.books.find(x=>x.id===b.id);if(!o){b.notes.forEach(m=>{delete S.del[m.id]});S.books.push(fresh(b))}else for(const m of b.notes)if(!o.notes.some(x=>x.id===m.id))o.notes.push(fresh(m))}
+    for(const w of d.words)if(!S.words.some(x=>x.id===w.id))S.words.push(fresh(w));
     for(const t of['out','in'])S.cats[t]=[...new Set([...S.cats[t],...d.cats[t]])];
     if(save()){render();toast(n?`Restored ${plural(n,'item')}. Nothing already here was changed.`:'Everything in that backup is already here.')}
   }catch{toast('That is not an Akosile backup file.')}});
@@ -207,8 +265,8 @@ const newer=(a,b)=>!a?b:!b?a:a.u!==b.u?(a.u>b.u?a:b):JSON.stringify(a)>=JSON.str
 const join=(a,b,f=newer)=>{const m=new Map(a.map(x=>[x.id,x]));for(const x of b)m.set(x.id,m.has(x.id)?f(m.get(x.id),x):x);return [...m.values()]};
 function merge(a,b){a=clean(a);const del={...a.del};for(const k in b.del)del[k]=Math.max(del[k]||0,b.del[k]);const live=x=>!(del[x.id]>=x.u);
   const books=join(a.books,b.books,(x,y)=>({...newer({...x,notes:0},{...y,notes:0}),notes:join(x.notes,y.notes)})).map(x=>({...x,notes:x.notes.filter(live).sort((p,q)=>p.at-q.at||(p.id<q.id?-1:1))})).filter(x=>!(del[x.id]>=Math.max(x.u,...x.notes.map(n=>n.u))));
-  return {...a,entries:join(a.entries,b.entries).filter(live),books,del,cats:{out:[...new Set([...a.cats.out,...b.cats.out])],in:[...new Set([...a.cats.in,...b.cats.in])]}}}
-function pack(d){d=clean(d);const o=a=>[...a].sort((x,y)=>x.id<y.id?-1:1);return JSON.stringify({app:'akosile',v:1,entries:o(d.entries.filter(e=>!e.demo)),books:o(d.books.filter(b=>!b.demo)).map(b=>({...b,notes:o(b.notes)})),cats:{out:[...d.cats.out].sort(),in:[...d.cats.in].sort()},del:Object.fromEntries(Object.entries(d.del).sort(([x],[y])=>x<y?-1:1))})}
+  return {...a,entries:join(a.entries,b.entries).filter(live),words:join(a.words,b.words).filter(live),books,del,cats:{out:[...new Set([...a.cats.out,...b.cats.out])],in:[...new Set([...a.cats.in,...b.cats.in])]}}}
+function pack(d){d=clean(d);const o=a=>[...a].sort((x,y)=>x.id<y.id?-1:1);return JSON.stringify({app:'akosile',v:1,entries:o(d.entries.filter(e=>!e.demo)),books:o(d.books.filter(b=>!b.demo)).map(b=>({...b,notes:o(b.notes)})),words:o(d.words),cats:{out:[...d.cats.out].sort(),in:[...d.cats.in].sort()},del:Object.fromEntries(Object.entries(d.del).sort(([x],[y])=>x<y?-1:1))})}
 const typing=()=>mic||document.querySelector('dialog[open],.note textarea')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
 let calmT;function calm(){clearTimeout(calmT);if(typing())calmT=setTimeout(calm,2000);else render()} // never redraw under someone's typing
 async function getPass(){if(pass&&pass.till>Date.now())return pass.token;const r=await fetch('/api/token',{method:'POST',headers:{'X-Akosile':'1'}});
@@ -254,14 +312,17 @@ newBook:()=>openBook(),editBook:b=>openBook(S.books.find(x=>x.id===b.dataset.id)
 delBook(){$('book').close();remove(()=>S.books,eb,'Book and its notes deleted');location.hash='books';render()},
 delNote(b){const k=curBook().id;remove(()=>S.books.find(x=>x.id===k)?.notes,b.dataset.id,'Note deleted');render()},
 editNote(b){const k=curBook(),n=k.notes.find(x=>x.id===b.dataset.id),c=$('n-'+n.id);c.innerHTML='<textarea aria-label="Edit note"></textarea><div class="row"><button class="btn" type="button">Save</button><button class="ghost" type="button">Cancel</button></div>';
-  const[x]=c.getElementsByTagName('textarea'),[s,q]=c.getElementsByTagName('button');x.value=n.text;x.focus();q.onclick=()=>render();s.onclick=()=>{const v=x.value.trim();const nk=S.books.find(y=>y.id===k.id),nn=nk?.notes.find(y=>y.id===n.id);if(v&&nn){nn.text=v;nn.u=Date.now();delete nk.demo;save();c.replaceChildren();render()}}},
+  const[x]=c.getElementsByTagName('textarea'),[s,q]=c.getElementsByTagName('button');x.value=n.text;x.focus();q.onclick=()=>render();s.onclick=()=>{const v=x.value.trim();const nk=S.books.find(y=>y.id===k.id),nn=nk?.notes.find(y=>y.id===n.id);if(v&&nn){if(nn.how==='voice')learn=changes(nn.text,v);nn.text=v;nn.u=Date.now();delete nk.demo;save();c.replaceChildren();render()}}},
 csv:async()=>{if(!S.entries.length)return toast('No money records yet.');await file('akosile-money-'+today()+'.csv',csv(),'text/csv')},
 txt:async()=>{if(!S.books.length)return toast('No books yet.');await file('akosile-book-notes-'+today()+'.txt',txt(),'text/plain')},
 backup:async()=>{if(await file('akosile-backup-'+today()+'.json',JSON.stringify(S),'application/json')){S.backup=today();save();render()}},
 restore:()=>$('restore').click(),
-wipe(){toast(drive.on?'Delete every record here and in your Drive backup?':'Delete every record and note?','Yes, delete',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books])del[x.id]=t;S=clean({theme:old.theme,del});save();render();
-  toast('Everything deleted','Undo',()=>{const u=Date.now()+1;for(const x of[...old.entries,...old.books])x.u=u;S={...old,del:Object.fromEntries(Object.entries(old.del))};save();render()})})},
+wipe(){toast(drive.on?'Delete every record here and in your Drive backup?':'Delete every record and note?','Yes, delete',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books,...S.words])del[x.id]=t;S=clean({theme:old.theme,del});save();render();
+  toast('Everything deleted','Undo',()=>{const u=Date.now()+1;for(const x of[...old.entries,...old.books,...old.words])x.u=u;S={...old,del:Object.fromEntries(Object.entries(old.del))};save();render()})})},
 connect(){location.href='/api/connect'},
+keepWord(b){const w=learn.splice(+b.dataset.v,1)[0];if(w){S.words.push({id:uid(),...w,u:Date.now()});if(save())toast(`Next time it will write ${w.say}`)}render()},
+skipWord(b){learn.splice(+b.dataset.v,1);render()},
+delWord(b){remove(()=>S.words,b.dataset.id,'Word removed');render()},
 syncNow(){sync(true)},
 async disconnect(){try{const r=await fetch('/api/disconnect',{method:'POST',headers:{'X-Akosile':'1'}});if(!r.ok)throw 0;pass=null;setDrive({on:false,last:0,err:''});toast('Google Drive disconnected. Your backup file is still in your Drive.')}catch{toast('Could not disconnect. Check your internet and try again.')}},
 demo(){addDemo();save();render(true)},
@@ -270,16 +331,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 document.addEventListener('submit',e=>{
   if(e.target.id==='quick'){e.preventDefault();stopMic();const v=$('q').value.trim(),p=parse(v);
     if(!p.amt||!p.what)return openEntry({...p,cat:p.what?guess(p.what,p.t):''},true);
-    const x={id:uid(),...p,cat:guess(p.what,p.t),u:Date.now()};S.entries.push(x);const ok=save();per='month';ym=x.date.slice(0,7);render();$('q').focus();if(ok)toast(`${x.what}, ${naira(x.amt)} ${x.t==='in'?'came in':'spent'}, under ${x.cat}`,'Change',()=>openEntry(x))}
+    const x={id:uid(),...p,cat:guess(p.what,p.t),u:Date.now()};const m=x.date.slice(0,7),had=days(m);S.entries.push(x);fresh=days(m)>had;const ok=save();per='month';ym=x.date.slice(0,7);render();$('q').focus();if(ok)toast(`${x.what}, ${naira(x.amt)} ${x.t==='in'?'came in':'spent'}, under ${x.cat}`,'Change',()=>openEntry(x))}
+  if(e.target.id==='wordForm'){e.preventDefault();const say=$('wSay').value.trim(),hear=$('wHear').value.trim();if(!say)return $('wSay').focus();
+    const w=hear&&S.words.find(x=>x.hear.toLowerCase()===hear.toLowerCase());if(w){w.say=say;w.u=Date.now()}else S.words.push({id:uid(),hear,say,u:Date.now()});const ok=save();render();if(ok)toast('Learnt')}
   if(e.target.id==='noteForm'){e.preventDefault();stopMic();const k=curBook(),box=$('note'),v=box.value.trim();if(!v)return box.focus();
-    k.notes.push({id:uid(),text:v,at:Date.now(),u:Date.now(),how:box.dataset.voice?'voice':'typed'});delete k.demo;if(save()){try{localStorage.removeItem(DRAFT+k.id)}catch{}render();toast('Note saved')}}});
+    learn=box.dataset.raw?changes(box.dataset.raw,v):[];k.notes.push({id:uid(),text:v,at:Date.now(),u:Date.now(),how:box.dataset.voice?'voice':'typed'});delete k.demo;if(save()){try{localStorage.removeItem(DRAFT+k.id)}catch{}render();toast('Note saved')}}});
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='mq'){fil.q=t.value;fil.n=60;$('mlist').innerHTML=moneyList()}
   if(t.id==='fc'){fil.cat=t.value;$('mlist').innerHTML=moneyList()}
   if(t.id==='bq'){bq=t.value;$('blist').innerHTML=bookList()}
   if(t.id==='note'){const k=curBook();try{t.value?localStorage.setItem(DRAFT+k.id,t.value):localStorage.removeItem(DRAFT+k.id)}catch{}}});
 $('theme').innerHTML=ico.theme;$('theme').onclick=()=>{const t=document.documentElement.dataset.theme;S.theme=(t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches)?'light':'dark';document.documentElement.dataset.theme=S.theme;save()};
-addEventListener('hashchange',()=>render(true));
+addEventListener('hashchange',()=>{learn=[];render(true)});
 addEventListener('storage',e=>{if(e.key===KEY&&!document.querySelector('dialog[open]')&&!$('note')?.value){load();render()}});
 
 /* ---------- examples ---------- */

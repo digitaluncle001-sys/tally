@@ -18,6 +18,15 @@ In https://console.cloud.google.com:
 
 Open the app and tap Connect. Never put the secret in this repository.
 
+## 3. Better voice notes (once, about 3 minutes, optional)
+Without this, voice notes use the browser's own speech service. With it, they use Whisper on Groq, which is also told the book's title, the author and the person's own list of words.
+
+1. Create a free key at https://console.groq.com/keys. No card is needed.
+2. In Vercel, add it as an environment variable called `GROQ_API_KEY`, then redeploy.
+3. In Groq, open Settings, then Data Controls, and switch on Zero Data Retention.
+
+Everyone who uses this site shares the free daily limit. If it runs out, the recording is held on screen so it can be tried again.
+
 ## Sharing with other people
 The setup above is done once, by the owner. Everyone else opens the link, taps Connect and picks their own Google account. Each person's records go to their own Drive, and nobody can see another person's, the owner included.
 
