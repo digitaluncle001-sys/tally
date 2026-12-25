@@ -19,9 +19,11 @@ const short=n=>'₦'+(n>=1e6?+(n/1e6).toFixed(1)+'m':n>=1e3?Math.round(n/1e3)+'k
 const sum=a=>Math.round(a.reduce((t,e)=>t+e.amt,0)*100)/100;
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+/* One small drawing for each kind of spending */
+const DRAW={'Food':'<path d="M3 11h18c0 5-4 9-9 9s-9-4-9-9zM8 7c-1-1 1-2 0-4M12 7c-1-1 1-2 0-4M16 7c-1-1 1-2 0-4"/>','Transport':'<path d="M3 16v-5l3-5h9l5 5h1v5zM3 11h17M11 6v5"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>','Fuel and power':'<path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3 20h13M7.500 7.500h4v4h-4zM14 12h2a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9l-3-3"/>','Data and airtime':'<path d="M4 10a12 12 0 0 1 16 0M7 13.500a7.500 7.500 0 0 1 10 0M10 17a3 3 0 0 1 4 0"/>','Rent and home':'<path d="M4 11 12 4l8 7v9H4zM10 20v-6h4v6"/>','Family and giving':'<path d="M12 20C5 15 3 12 3 9a4.500 4.500 0 0 1 9-1.500A4.500 4.500 0 0 1 21 9c0 3-2 6-9 11z"/>','Health':'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>','Work':'<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>','Books and learning':'<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>','Clothes and care':'<path d="M9 4 4 7l2 4 2-1v10h8V10l2 1 2-4-5-3c-1 2-5 2-6 0z"/>','Fun':'<path d="M4 7h16v3.500a1.500 1.500 0 0 0 0 3V17H4v-3.500a1.500 1.500 0 0 0 0-3zM14 7v10"/>','in':'<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>','lock':'<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>','Other':'<path d="M4 12V4h8l8 8-8 8zM8 8h.01"/>'};
 const I=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const ico={home:I('<path d="M4 11 12 4l8 7v9H4z"/>'),money:I('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'),books:I('<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>'),journal:I('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2"/>'),more:I('<path d="M4 7h16M4 12h16M4 17h10"/>'),
-mic:I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),theme:I('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M15 6v12M18 8v8"/>'),l:I('<path d="m14 6-6 6 6 6"/>'),r:I('<path d="m10 6 6 6-6 6"/>')};
+mic:I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),theme:I('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M15 6v12M18 8v8"/>'),plus:I('<path d="M12 5v14M5 12h14"/>'),l:I('<path d="m14 6-6 6 6 6"/>'),r:I('<path d="m10 6 6 6-6 6"/>')};
 
 /* ---------- categories ---------- */
 const CATS={out:['Food','Transport','Fuel and power','Data and airtime','Rent and home','Family and giving','Health','Work','Books and learning','Clothes and care','Fun','Other'],
@@ -34,14 +36,15 @@ const HINTS=[['Fuel and power',/\b(fuel|petrol|diesel|gen|generator|nepa|phcn|el
 const HINTIN=[['Salary',/\b(salary|wages?|payroll)\b/],['Client work',/\b(client|project|invoice|gig|freelance|contract)\b/],['Business',/\b(sales?|business|customer|profit)\b/],['Gift',/\b(gift|dash|birthday)\b/]];
 
 /* ---------- saved data ---------- */
-let S={entries:[],books:[],cats:{out:[],in:[]},theme:'',backup:'',del:{},words:[],vaults:[],journal:[],hide:[]};
+const LOOKS=[['quiet','Quiet','Calm, black on white'],['market','Market','Warm and colourful'],['night','Night','Dark and soft']];
+let S={entries:[],books:[],cats:{out:[],in:[]},look:'',auto:true,name:'',backup:'',del:{},words:[],vaults:[],journal:[],hide:[]};
 const str=(v,n)=>String(v??'').slice(0,n), okD=s=>/^\d{4}-\d\d-\d\d$/.test(s);
 function clean(d){ // accepts only what we understand, from storage or a backup file
   const id=v=>/^[\w-]{1,40}$/.test(v)?v:uid();
   return {entries:(Array.isArray(d.entries)?d.entries:[]).filter(e=>e&&+e.amt>0&&isFinite(e.amt)&&okD(e.date)).map(e=>({id:id(e.id),t:e.t==='in'?'in':'out',amt:+e.amt,what:str(e.what,120),cat:str(e.cat,40)||'Other',date:e.date,u:+e.u||1,...(e.demo&&{demo:1})})),
   books:(Array.isArray(d.books)?d.books:[]).filter(b=>b&&b.title).map(b=>({id:id(b.id),title:str(b.title,160),author:str(b.author,120),done:b.done===true,finished:okD(b.finished)?b.finished:'',added:+b.added||1,u:+b.u||1,...(b.demo&&{demo:1}),
     notes:(Array.isArray(b.notes)?b.notes:[]).filter(n=>n&&n.text).map(n=>({id:id(n.id),text:str(n.text,200000),at:+n.at||1,how:n.how==='voice'?'voice':'typed',u:+n.u||+n.at||1}))})),
-  cats:{out:[],in:[],...Object.fromEntries(['out','in'].map(t=>[t,(Array.isArray(d.cats?.[t])?d.cats[t]:[]).map(c=>str(c,40)).filter(Boolean)]))},theme:d.theme==='light'||d.theme==='dark'?d.theme:'',backup:okD(d.backup)?d.backup:'',
+  cats:{out:[],in:[],...Object.fromEntries(['out','in'].map(t=>[t,(Array.isArray(d.cats?.[t])?d.cats[t]:[]).map(c=>str(c,40)).filter(Boolean)]))},look:LOOKS.some(l=>l[0]===d.look)?d.look:d.theme==='dark'?'night':'',auto:d.auto!==false,name:str(d.name,40).trim(),backup:okD(d.backup)?d.backup:'',
   hide:(Array.isArray(d.hide)?d.hide:[]).filter(x=>x==='books'||x==='journal'),vaults:cleanVaults(d.vaults),journal:cleanJournal(d.journal),
   words:(Array.isArray(d.words)?d.words:[]).filter(w=>w&&w.say).map(w=>({id:id(w.id),hear:str(w.hear,60).trim(),say:str(w.say,60).trim(),u:+w.u||1})),
   del:Object.fromEntries(Object.entries(d.del&&typeof d.del==='object'?d.del:{}).filter(([k,v])=>/^[\w-]{1,40}$/.test(k)&&+v>0).map(([k,v])=>[k,+v]))}}
@@ -131,52 +134,70 @@ let fresh=false,allCats=false;
 const days=m=>new Set([...S.entries.map(e=>e.date),...S.books.flatMap(b=>b.notes.map(n=>iso(new Date(n.at))))].filter(d=>d.startsWith(m)&&d<=today())).size;
 
 /* ---------- screens ---------- */
-const TABS=[['home','Home'],['money','Money'],['books','Books'],['journal','Journal'],['more','More']];
-let per='month',ym=today().slice(0,7),fil={q:'',t:'',cat:'',n:60},bq='';
+const TABS=[['home','Today'],['money','Money'],['books','Books'],['journal','Journal']];
+let per='month',ym=today().slice(0,7),fil={q:'',t:'',cat:'',n:15},bq='';
 const inPer=e=>per==='all'||e.date.startsWith(per==='year'?ym.slice(0,4):ym);
 const perName=()=>per==='all'?'All time':per==='year'?ym.slice(0,4):say(ym,{month:'long',year:'numeric'});
 const group=(a,k)=>{const m=new Map();for(const e of a){const x=k(e);m.has(x)?m.get(x).push(e):m.set(x,[e])}return [...m]};
-const entryRow=e=>`<li><button class="item" data-act="edit" data-id="${esc(e.id)}"><span><b>${esc(e.what||e.cat)}</b><small>${esc(e.cat)}</small></span><span class="fig ${e.t==='in'?'green':''}">${e.t==='in'?'+':''}${naira(e.amt)}</span></button></li>`;
-const quick=`<form class="quick" id="quick"><input id="q" aria-label="What did you spend or receive?" placeholder="Fuel 15k" autocomplete="off"><button class="icon" type="button" data-act="micq" aria-label="Say it" aria-pressed="false">${ico.mic}</button><button class="btn">Add</button></form>`;
-const welcome=()=>`<section class="hero hello"><svg class="art" viewBox="0 0 320 150" aria-hidden="true"><path d="M40 88v44M100 60v72M160 76v56M220 30v102" stroke-width="22"/><path class="x" d="M14 122 290 52" stroke-width="16"/></svg>
-  <h1>Write it down once. Remember it always.</h1><p>Akosile keeps what you spend, what your books left with you, and a journal only you can open. Start with the last thing you paid for.</p>${quick}
-  <div class="row"><button class="ghost" data-act="newBook">Add a book</button><button class="ghost" data-act="demo">See it with examples</button></div></section>
-  <div class="cols three"><section class="card"><h2>Say it or type it</h2><p>"Fuel 15k" is enough. Akosile works out the amount and the category.</p></section><section class="card"><h2>See the pattern</h2><p>It counts what you keep buying, in tally marks, and shows where most of your money goes.</p></section><section class="card"><h2>It is yours</h2><p>No sign-up. Your records stay on your phone and in your own Google Drive.</p>${window.claude||drive.on||drive.err==='setup'?'':'<button class="link" data-act="connect">I have used Akosile before</button>'}</section></div>`;
+const kc=(c,t)=>t==='in'?'kin':'k'+Math.max(0,CATS.out.indexOf(c))%6;
+const pic=(c,t)=>`<span class="ci ${kc(c,t)}">${I(DRAW[t==='in'?'in':c]||DRAW.Other)}</span>`;
+const madeAt=x=>{const n=parseInt(String(x.id).slice(0,-5),36);return n>1.6e12&&n<Date.now()+864e5?n:0};
+const clock=n=>new Date(n).toLocaleTimeString('en-GB',{hour:'numeric',minute:'2-digit',hour12:true});
+const row=(e,sub)=>`<button class="ev" data-act="edit" data-id="${esc(e.id)}">${pic(e.cat,e.t)}<span class="tx"><b>${esc(e.what||e.cat)}</b><small>${sub}</small></span><span class="fig ${e.t==='in'?'green':''}">${e.t==='in'?'+':''}${naira(e.amt)}</span></button>`;
+const entryRow=e=>`<li>${row(e,esc(e.cat))}</li>`;
+/* The day as one list: money, book notes and journal together */
+function feed(){const T=today(),from=ago(14),m=new Map(),put=(d,at,h)=>{if(d>from&&d<=T)(m.get(d)||m.set(d,[]).get(d)).push([at,h])};
+  for(const e of S.entries){const n=madeAt(e),same=n&&iso(new Date(n))===e.date;put(e.date,same?n:0,row(e,same?clock(n):esc(e.cat)))}
+  if(!S.hide.includes('books'))for(const b of S.books)for(const n of b.notes)put(iso(new Date(n.at)),n.at,`<a class="ev" href="#book-${esc(b.id)}"><span class="ci kb">${ico.books}</span><span class="tx"><b>${esc(b.title)}</b><span class="ex">${esc(n.text.slice(0,220))}</span></span></a>`);
+  if(!S.hide.includes('journal'))for(const d of new Set(S.journal.map(e=>iso(new Date(e.u)))))put(d,1,`<a class="ev" href="#journal"><span class="ci kj">${I(DRAW.lock)}</span><span class="tx"><b>Journal</b><small>Locked</small></span></a>`);
+  const ds=[...m.keys()].sort().reverse().slice(0,3);
+  return (m.has(T)?'':'<p class="muted none">Nothing written yet today. Tap + when you spend, read or think of something.</p>')+ds.map(d=>`<section class="day">${d===T?'<h2 class="sr">Today</h2>':`<h2>${day(d)}</h2>`}<div>${m.get(d).sort((a,b)=>b[0]-a[0]).map(x=>x[1]).join('')}</div></section>`).join('')}
+/* This month's spending climbing day by day, beside last month's */
+function climb(){const p=shift(ym,-1),cur=ym===today().slice(0,7),end=cur?+today().slice(8):at(shift(ym,1)+'-00').getDate(),run=(m,n)=>{let t=0;return [...Array(n)].map((_,i)=>t+=sum(S.entries.filter(e=>e.t==='out'&&e.date===m+'-'+String(i+1).padStart(2,'0'))))};
+  const a=run(ym,end),b=run(p,31),mx=Math.max(1,a[a.length-1],b[30]),X=i=>i/30*360,Y=v=>132-v/mx*118,path=l=>l.map((v,i)=>i?`C${X(i-.5)} ${Y(l[i-1])} ${X(i-.5)} ${Y(v)} ${X(i)} ${Y(v)}`:`M0 ${Y(v)}`).join(''),mn=m=>say(m,{month:'long'}),z=a.length-1;
+  return `<figure class="climb"><div><svg viewBox="0 0 360 140" preserveAspectRatio="none" role="img" aria-label="${mn(ym)}: ${naira(a[z])} by day ${end}. ${mn(p)}: ${naira(b[30])} in all."><path class="was" d="${path(b)}"/><path class="fill" d="${path(a)}L${X(z)} 140L0 140z"/><path class="now" d="${path(a)}"/></svg><i style="left:${X(z)/3.6}%;top:${Y(a[z])/1.4}%"></i></div><figcaption><span class="kn">${mn(ym)}</span>${b[30]?`<span class="kw">${mn(p)}</span>`:''}</figcaption></figure>`}
+const welcome=()=>`<section class="hello"><svg class="art" viewBox="0 0 320 150" aria-hidden="true"><path d="M40 88v44M100 60v72M160 76v56M220 30v102" stroke-width="20"/><path class="x" d="M14 122 290 52" stroke-width="16"/></svg>
+  <h1>Your day, written down.</h1><p>What you spent, what your books left with you, and a journal only you can open. All on one page.</p></section>
+  <div class="row"><button class="btn" data-act="add">Start writing</button><button class="ghost" data-act="demo">See it with examples</button></div>
+  <ul class="how"><li>${pic('Fuel and power')}<span><b>Say it or type it</b>"Fuel 15k" is enough. Akosile works out the rest.</span></li><li><span class="ci kb">${ico.books}</span><span><b>Keep what you read</b>Finish a book, then talk about it. Your words are saved under it.</span></li><li><span class="ci kj">${I(DRAW.lock)}</span><span><b>It stays yours</b>No sign-up. Your records live on your phone and in your own Google Drive.</span></li></ul>
+  ${window.claude||drive.on||drive.err==='setup'?'':'<button class="link" data-act="connect">I have used Akosile before</button>'}`;
 /* Books on a shelf, counted like a tally: four stand, the fifth leans */
 const shelf=()=>{const h=b=>[...b.id].reduce((n,c)=>n+c.charCodeAt(0),0),l=[...S.books].sort((a,b)=>b.done-a.done||(a.finished||'').localeCompare(b.finished||'')||a.added-b.added);let n=0;
   return `<div class="shelf" tabindex="0" role="group" aria-label="Your shelf">${l.map(b=>{if(b.done)n++;const five=b.done&&n%5===0;return `<a href="#book-${esc(b.id)}" class="${b.done?five?'five':'s'+n%5:'open'}" style="height:${128+h(b)%5*9}px"><span>${esc(b.title)}</span></a>`}).join('')}</div>`};
 const VIEWS={
-home(){
+home(){if(!S.entries.length&&!S.books.length&&!S.vaults.length)return welcome();
+  const T=today(),M=T.slice(0,7),h=new Date().getHours(),out=S.entries.filter(e=>e.t==='out'),mo=out.filter(e=>e.date.startsWith(M)&&e.date<=T),top=group(mo,e=>e.cat).map(([c,a])=>[c,sum(a)]).sort((a,b)=>b[1]-a[1])[0],wrote=days(M),drawn=fresh;fresh=false;
+  return `<section class="hi"><div><h1>Good ${h<12?'morning':h<16?'afternoon':'evening'}${S.name?', '+esc(S.name):''}</h1><p class="muted">${say(T,{weekday:'long',day:'numeric',month:'long'})}</p></div>
+  <div class="row between foot"><div><p class="lab">Spent today</p><p class="fig xl">${naira(sum(out.filter(e=>e.date===T)))}</p></div><a class="to" href="#money">${naira(sum(mo))} this month${ico.r}</a></div>${top?`<p class="say">${esc(top[0])} is taking the most.</p>`:''}</section>
+  <div class="feed">${feed()}</div>
+  ${wrote?`<div class="wrote">${marks(wrote,31,drawn)}<span>${plural(wrote,'day')} written down in ${say(M,{month:'long'})}</span></div>`:''}`},
+money(){
   const now=S.entries.filter(inPer),out=now.filter(e=>e.t==='out'),spent=sum(out),got=sum(now.filter(e=>e.t==='in')),left=Math.round((got-spent)*100)/100;
-  const cats=group(out,e=>e.cat).map(([c,a])=>[c,sum(a),a.length]).sort((a,b)=>b[1]-a[1]);
+  const cats=group(out,e=>e.cat).map(([c,a])=>[c,sum(a)]).sort((a,b)=>b[1]-a[1]);
   const cur=ym===today().slice(0,7);let cmp='';
   if(per==='month'){const d=cur?today().slice(8):'31',pm=shift(ym,-1),prev=sum(S.entries.filter(e=>e.t==='out'&&e.date.startsWith(pm)&&e.date.slice(8)<=d)),x=spent-prev,mn=say(pm,{month:'long'});
-    if(prev)cmp=x===0?`Same as ${mn}${cur?' by this day':''}.`:`${naira(Math.abs(x))} ${x>0?'more':'less'} than ${mn}${cur?' by this day':''}.`}
-  const keep=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(90)&&e.date<=today()),e=>(e.what||e.cat).toLowerCase().trim()).filter(([,a])=>a.length>2).map(([,a])=>[a[a.length-1].what||a[0].cat,a.length,sum(a)]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).slice(0,3);
-  const last=per==='year'?ym.slice(0,4)+'-12':ym,cnt=per==='year'?12:6,ms=[...Array(cnt)].map((_,i)=>shift(last,i-cnt+1)).map(m=>[m,sum(S.entries.filter(e=>e.t==='out'&&e.date.startsWith(m)))]),mx=Math.max(1,...ms.map(m=>m[1]));
-  if(!S.entries.length&&!S.books.length&&!S.vaults.length)return welcome();
-  const wrote=per==='month'?days(ym):0,drawn=fresh;fresh=false;
-  return `<section class="hero" aria-label="Summary"><div class="row between tight"><div class="chips">${[['month','Month'],['year','Year'],['all','All']].map(([k,l])=>`<button class="chip" data-act="per" data-v="${k}" aria-pressed="${per===k}">${l}</button>`).join('')}</div>
+    if(prev)cmp=x===0?`Same as ${mn}${cur?' by this day':''}`:`${naira(Math.abs(x))} ${x>0?'more':'less'} than ${mn}${cur?' by this day':''}`}
+  const keep=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(90)&&e.date<=today()),e=>(e.what||e.cat).toLowerCase().trim()).filter(([,a])=>a.length>2).map(([,a])=>[a[a.length-1].what||a[0].cat,a.length,sum(a),a[0].cat]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).slice(0,3);
+  const last=per==='year'?ym.slice(0,4)+'-12':today().slice(0,7),cnt=per==='year'?12:6,ms=[...Array(cnt)].map((_,i)=>shift(last,i-cnt+1)).map(m=>[m,sum(S.entries.filter(e=>e.t==='out'&&e.date.startsWith(m)))]),mx=Math.max(1,...ms.map(m=>m[1]));
+  if(!S.entries.length)return '<h1>Money</h1><div class="empty"><h2>Nothing here yet</h2><p>Add the last thing you paid for. It takes one line.</p><button class="btn" data-act="add">Add it</button></div>';
+  return `<section class="hi"><div class="row between tight"><div class="chips">${[['month','Month'],['year','Year'],['all','All']].map(([k,l])=>`<button class="chip" data-act="per" data-v="${k}" aria-pressed="${per===k}">${l}</button>`).join('')}</div>
   <div class="row" style="gap:0">${per==='all'?'':`<button class="icon" data-act="step" data-v="-1" aria-label="Earlier">${ico.l}</button><b>${per==='year'?perName():say(ym,{month:'short',year:'numeric'})}</b><button class="icon" data-act="step" data-v="1" aria-label="Later">${ico.r}</button>`}</div></div>
-  <div><p class="lab">Total spent, ${perName()}</p><p class="fig xl">${naira(spent)}</p>${cmp?`<p class="muted" style="margin-top:8px">${cmp}</p>`:''}</div>
-  <div class="two"><div><p class="lab">Came in</p><p class="fig">${naira(got)}</p></div><div><p class="lab">${left<0?'Overspent by':'Left'}</p><p class="fig">${naira(Math.abs(left))}</p></div></div>
-  ${quick}
-  ${wrote?`<div class="wrote">${marks(wrote,31,drawn)}<span>${plural(wrote,'day')} written down in ${say(ym,{month:'long'})}</span></div>`:''}</section>
-  <div class="home"><section class="card"><h2>${cats.length?esc(cats[0][0])+' took the most':'Where your money goes'}</h2>
-    ${cats.length?`<div>${cats.slice(0,allCats?99:4).map(([c,v,n],i)=>`<button class="bar ${i?'':'first'}" data-act="cat" data-v="${esc(c)}"><span><span>${esc(c)}</span><span>${naira(v)} <span class="muted">${Math.round(v/spent*100)}%</span></span></span><i><u style="width:${v/spent*100}%"></u></i></button>`).join('')}</div>${cats.length>4?`<button class="link" data-act="allCats">${allCats?'Show fewer':`Show all ${cats.length}`}</button>`:''}`:'<p class="muted">Type something like "Bolt 3,500" above and tap Add.</p>'}
-  </section><div class="home" style="grid-template-columns:minmax(0,1fr)">
-    <section class="card"><div><h2>You keep spending on</h2><p class="muted">Bought 3 times or more in the last 90 days</p></div>${keep.length?`<ul>${keep.map(([w,n,v])=>`<li><button class="item" data-act="find" data-v="${esc(w)}"><span><b>${esc(w)}</b>${marks(n)}<small>${n} times, about ${naira(Math.round(v/n))} each</small></span><span class="fig">${naira(v)}</span></button></li>`).join('')}</ul>`:'<p class="muted">Nothing has repeated enough yet. This fills up as you log.</p>'}</section>
-    <section class="card"><h2>Spent by month</h2><div class="months">${ms.map(([m,v])=>`<button data-act="month" data-v="${m}" ${m===ym&&per==='month'?'aria-current="true"':''} aria-label="${say(m,{month:'long',year:'numeric'})}, ${naira(v)}">${cnt===6&&v?short(v):''}<u style="height:${v/mx*68}%"></u>${say(m,{month:'short'}).slice(0,3)}</button>`).join('')}</div></section>
-  </div></div>`},
-money(){return `<div class="row between"><h1>Money</h1><button class="btn" data-act="new">Add</button></div>
-  ${S.entries.length?'':'<div class="empty"><h2>Nothing here yet</h2><p>Add the last thing you paid for. It takes one line.</p></div>'}<div class="home" style="grid-template-columns:minmax(0,1fr)" ${S.entries.length?'':'hidden'}><input id="mq" type="search" aria-label="Search money" placeholder="Search, e.g. fuel" value="${esc(fil.q)}">
+  <div><h1 class="lab">Spent, ${perName()}</h1><p class="fig xl">${naira(spent)}</p>${cmp?`<p class="say">${cmp}</p>`:''}</div>
+  <div class="two"><div><p class="lab">Came in</p><p class="fig">${naira(got)}</p></div><div><p class="lab">${left<0?'Overspent by':'Left'}</p><p class="fig">${naira(Math.abs(left))}</p></div></div></section>
+  <div class="split"><div class="home">
+  ${per==='month'?(spent?climb():''):`<div class="months">${ms.map(([m,v])=>`<button data-act="month" data-v="${m}" ${m===ym?'aria-current="true"':''} aria-label="${say(m,{month:'long',year:'numeric'})}, ${naira(v)}">${cnt===6&&v?short(v):''}<u style="height:${v/mx*68}%"></u>${say(m,{month:'short'}).slice(0,3)}</button>`).join('')}</div>`}
+  ${cats.length?`<section><h2>${esc(cats[0][0])} took the most</h2><div class="tiles">${cats.slice(0,3).map(([c,v])=>`<button class="tile ${kc(c)}" data-act="cat" data-v="${esc(c)}">${I(DRAW[c]||DRAW.Other)}<span>${esc(c)}<b>${naira(v)}</b></span></button>`).join('')}</div>
+    ${allCats?`<div>${cats.map(([c,v],i)=>`<button class="bar ${i?'':'first'}" data-act="cat" data-v="${esc(c)}"><span><span>${esc(c)}</span><span>${naira(v)} <span class="muted">${Math.round(v/spent*100)}%</span></span></span><i><u style="width:${v/spent*100}%"></u></i></button>`).join('')}</div>`:''}${cats.length>3?`<button class="link" data-act="allCats">${allCats?'Show fewer':`Show all ${cats.length}`}</button>`:''}</section>`:''}
+  ${keep.length?`<section><h2>You keep spending on</h2><ul>${keep.map(([w,n,v,c])=>`<li><button class="ev" data-act="find" data-v="${esc(w)}">${pic(c)}<span class="tx"><b>${esc(w)}</b>${marks(n)}<small>${n} times in 90 days</small></span><span class="fig">${naira(v)}</span></button></li>`).join('')}</ul></section>`:''}</div>
+  <section class="home" id="records"><h2>Every record</h2><input id="mq" type="search" aria-label="Search money" placeholder="Search, e.g. fuel" value="${esc(fil.q)}">
   <div class="row"><div class="chips">${[['','All'],['out','Spent'],['in','Came in']].map(([k,l])=>`<button class="chip" data-act="ft" data-v="${k}" aria-pressed="${fil.t===k}">${l}</button>`).join('')}</div>
-  <select id="fc" aria-label="Category" style="width:auto;min-height:44px;padding:8px 12px"><option value="">Every category</option>${[...new Set(S.entries.map(e=>e.cat))].sort().map(c=>`<option ${c===fil.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div id="mlist" class="home" style="grid-template-columns:minmax(0,1fr)">${moneyList()}</div></div>`},
+  <select id="fc" aria-label="Category" style="width:auto;min-height:44px;padding:8px 12px"><option value="">Every category</option>${[...new Set(S.entries.map(e=>e.cat))].sort().map(c=>`<option ${c===fil.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div id="mlist" class="home">${moneyList()}</div></section></div>`},
 books(){return `<div class="row between"><h1>Books</h1><button class="btn" data-act="newBook">Add a book</button></div>
   ${S.books.length?shelf():''}${(y=>{const n=S.books.filter(b=>b.done&&(b.finished||'').startsWith(y)).length;return n?`<div class="row">${marks(n)}<b>${plural(n,'book')} read in ${y}</b></div>`:''})(today().slice(0,4))}
   ${S.books.length?`<input id="bq" type="search" aria-label="Search books and notes" placeholder="Search every book and note" value="${esc(bq)}">`:''}<div id="blist" class="books">${bookList()}</div>`},
 journal(){return journalView()},
 more(){return `<div><h1>Yours to keep</h1><p style="margin-top:8px">Akosile, from the Yoruba <span style="font-family:system-ui,sans-serif">àkọsílẹ̀</span>: what has been written down.</p></div><div class="cols">
+  <section class="card"><h2>How it looks</h2><div class="looks">${LOOKS.map(([k,l,d])=>`<button data-act="look" data-v="${k}" data-look="${k}" aria-pressed="${(S.look||'quiet')===k}"><span aria-hidden="true"><i></i><u></u><u></u></span><b>${l}</b><small>${d}</small></button>`).join('')}</div><label class="sw">Night when my phone goes dark<input type="checkbox" data-act="auto" ${S.auto?'checked':''}></label><label class="f">What should it call you?<input id="name" maxlength="40" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your name"></label></section>
   <section class="card" id="driveCard">${driveCard()}</section>
   <section class="card"><h2>What you want to use</h2>${[['books','Books'],['journal','Journal']].map(([k,l])=>`<label class="sw">${l}<input type="checkbox" data-act="show" data-v="${k}" ${S.hide.includes(k)?'':'checked'}></label>`).join('')}<p class="muted">Switching one off only hides it. Nothing is deleted.</p></section></div><div class="cols">
   <details class="card" id="d-words-it-gets-wrong"><summary>Words it gets wrong${ico.r}</summary><div class="in"><p class="muted">Teach it names and words it keeps missing when you speak. Leave the first box empty to just give it a name to know.</p>
@@ -190,7 +211,7 @@ more(){return `<div><h1>Yours to keep</h1><p style="margin-top:8px">Akosile, fro
 function moneyList(){const q=fil.q.toLowerCase();const a=S.entries.filter(e=>(!fil.t||e.t===fil.t)&&(!fil.cat||e.cat===fil.cat)&&(!q||(e.what+' '+e.cat).toLowerCase().includes(q))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.id<b.id?1:-1);
   if(!a.length)return `<div class="empty"><h2>${S.entries.length?'No match':'Nothing here yet'}</h2><p>${S.entries.length?'Try another word or category.':'Add the last thing you paid for.'}</p></div>`;
   const o=sum(a.filter(e=>e.t==='out')),i=sum(a.filter(e=>e.t==='in'));
-  return `<p><b>${plural(a.length,'record')}</b>${o?`, ${naira(o)} spent`:''}${i?`, <span class="green">${naira(i)} came in</span>`:''}</p><section class="card">${group(a.slice(0,fil.n),e=>e.date).map(([d,x])=>`<div><p class="lab">${day(d)}</p><ul>${x.map(entryRow).join('')}</ul></div>`).join('')}</section>${a.length>fil.n?'<button class="ghost" data-act="older">Show older</button>':''}`}
+  return `<p><b>${plural(a.length,'record')}</b>${o?`, ${naira(o)} spent`:''}${i?`, <span class="green">${naira(i)} came in</span>`:''}</p><section>${group(a.slice(0,fil.n),e=>e.date).map(([d,x])=>`<div class="day"><h3>${day(d)}</h3><ul>${x.map(entryRow).join('')}</ul></div>`).join('')}</section>${a.length>fil.n?'<button class="ghost" data-act="older">Show older</button>':''}`}
 function bookList(){const q=bq.toLowerCase();if(!S.books.length)return `<div class="empty"><h2>No books yet</h2><p>Add the last book you finished, then say what stayed with you.</p></div>`;
   const a=S.books.filter(b=>!q||(b.title+' '+b.author+' '+b.notes.map(n=>n.text).join(' ')).toLowerCase().includes(q)).sort((a,b)=>(a.done-b.done)||b.added-a.added);
   return a.map(b=>{const hit=(q&&b.notes.find(n=>n.text.toLowerCase().includes(q)))||b.notes[b.notes.length-1];let s=hit?hit.text:'';if(q&&hit){const i=s.toLowerCase().indexOf(q);if(i>60)s='…'+s.slice(i-40)}
@@ -202,14 +223,16 @@ function bookView(b){let d='';try{d=localStorage.getItem(DRAFT+b.id)||''}catch{}
   ${b.notes.length?[...b.notes].reverse().map(n=>`<article class="card note" id="n-${esc(n.id)}"><p>${esc(n.text)}</p><div class="row between"><span class="muted">${n.how==='voice'?'Spoken':'Written'}, ${new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}</span><span class="row"><button class="link" data-act="editNote" data-id="${esc(n.id)}">Edit</button><button class="link" data-act="delNote" data-id="${esc(n.id)}">Delete</button></span></div></article>`).join(''):'<p class="muted">Your notes on this book will show here.</p>'}`}
 
 const curBook=()=>S.books.find(b=>'#book-'+b.id===location.hash);
+const DARK=matchMedia('(prefers-color-scheme:dark)');
+function dress(){const d=document.documentElement;d.dataset.look=S.auto&&DARK.matches?'night':S.look||'quiet';const m=document.querySelector('meta[name=theme-color]');if(m)m.content=getComputedStyle(document.querySelector('.top')).backgroundColor}
 function render(top){stopMic();const b=curBook();let tab=b?'books':location.hash.slice(1);if(!VIEWS[tab]||S.hide.includes(tab))tab='home';
-  if(S.theme)document.documentElement.dataset.theme=S.theme;
-  $('nav').innerHTML=TABS.filter(([k])=>!S.hide.includes(k)).map(([k,l])=>`<a href="#${k}" ${k===tab?'aria-current="page"':''}>${ico[k]}${l}</a>`).join('');
+  document.documentElement.dataset.tab=tab;dress();
+  $('nav').innerHTML=TABS.filter(([k])=>!S.hide.includes(k)).map(([k,l])=>`<a href="#${k}" ${k===tab?'aria-current="page"':''}>${l}</a>`).join('');$('moreLink').toggleAttribute('aria-current',tab==='more');
   const demo=S.entries.some(e=>e.demo)||S.books.some(x=>x.demo),n=S.entries.length+S.books.length;
   const bar=(t,act,l)=>`<div class="warn"><span>${t}</span><button class="ghost" data-act="${act}">${l}</button></div>`;
   $('banner').innerHTML=asked()?bar(asked().ask.at>Date.now()?`Somebody asked to reset your journal password. It can be changed ${waitText(asked().ask.at)}.`:'Your journal password can now be reset.','jStop','It was not me'):drive.err==='expired'?bar('Google Drive backup has stopped.','connect','Connect again'):demo?bar('These are examples','undemo','Clear them'):tab!=='home'||b||!n||drive.on?'':drive.err!=='setup'&&!window.claude&&n>2?bar('Keep these safe if your phone is lost','connect','Connect Drive'):n>14&&(!S.backup||S.backup<ago(30))?bar('No backup in the last 30 days','backup','Download'):'';
-  const open=[...document.querySelectorAll('details[open]')].map(d=>d.id);$('view').innerHTML=b?bookView(b):VIEWS[tab]();for(const d of open){const x=$(d);if(x)x.open=true}if(tab==='journal')journalFresh();if(top)scrollTo(0,0)}
-let tt;function toast(m,label,fn){clearTimeout(tt);const t=$('toast');t.replaceChildren(document.createElement('span'));t.firstChild.textContent=m;if(label){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{t.replaceChildren();fn()};t.append(b)}tt=setTimeout(()=>t.replaceChildren(),label?8000:5000)}
+  const open=[...document.querySelectorAll('details[open]')].map(d=>d.id);$('view').innerHTML=b?bookView(b):VIEWS[tab]();$('view').firstElementChild.classList.add('lead');for(const d of open){const x=$(d);if(x)x.open=true}if(tab==='journal')journalFresh();if(top)scrollTo(0,0)}
+let tt;function toast(m,label,fn){clearTimeout(tt);const t=$('toast');(document.querySelector('dialog[open]')||document.body).append(t);t.replaceChildren(document.createElement('span'));t.firstChild.textContent=m;if(label){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{t.replaceChildren();fn()};t.append(b)}tt=setTimeout(()=>t.replaceChildren(),label?8000:5000)}
 function remove(get,id,msg){const l=get(),i=l?l.findIndex(x=>x.id===id):-1;if(i<0)return;const[x]=l.splice(i,1);S.del[id]=Date.now();save();
   toast(msg,'Undo',()=>{const l=get();if(!l)return;delete S.del[id];x.u=Date.now()+1;if(!l.some(y=>y.id===id))l.splice(Math.min(i,l.length),0,x);save();render()})}
 
@@ -299,7 +322,7 @@ addEventListener('online',()=>{if(drive.on)sync()});
 /* ---------- taps ---------- */
 const ACT={...JACT,
 close:b=>b.closest('dialog').close(),
-new:()=>openEntry({date:today()},true),
+new:()=>{$('add').close();openEntry({date:today()},true)},
 edit:b=>{const e=S.entries.find(x=>x.id===b.dataset.id);if(e)openEntry(e)},
 delEntry(){$('entry').close();remove(()=>S.entries,ed,'Record deleted');render()},
 pick(b){cat=b.dataset.v;picked=true;drawCats()},
@@ -310,12 +333,12 @@ show(b){const k=b.dataset.v;S.hide=S.hide.includes(k)?S.hide.filter(x=>x!==k):[.
 per(b){per=b.dataset.v;if(per==='month'&&ym>today().slice(0,7))ym=today().slice(0,7);render()},
 step(b){ym=shift(ym,b.dataset.v*(per==='year'?12:1));render()},
 month(b){per='month';ym=b.dataset.v;render()},
-cat(b){fil={q:'',t:'out',cat:b.dataset.v,n:60};location.hash='money'},
-find(b){fil={q:b.dataset.v,t:'out',cat:'',n:60};location.hash='money'},
+cat(b){fil={q:'',t:'out',cat:b.dataset.v,n:40};render();$('records').scrollIntoView()},
+find(b){fil={q:b.dataset.v,t:'out',cat:'',n:40};render();$('records').scrollIntoView()},
 ft(b){fil.t=b.dataset.v;render()},
 older(){fil.n+=100;$('mlist').innerHTML=moneyList()},
 micq:b=>listen(b,$('q'),false),micn:b=>listen(b,$('note'),true),
-newBook:()=>openBook(),editBook:b=>openBook(S.books.find(x=>x.id===b.dataset.id)),
+newBook:()=>{$('add').close();openBook()},editBook:b=>openBook(S.books.find(x=>x.id===b.dataset.id)),
 delBook(){$('book').close();remove(()=>S.books,eb,'Book and its notes deleted');location.hash='books';render()},
 delNote(b){const k=curBook().id;remove(()=>S.books.find(x=>x.id===k)?.notes,b.dataset.id,'Note deleted');render()},
 editNote(b){const k=curBook(),n=k.notes.find(x=>x.id===b.dataset.id),c=$('n-'+n.id);c.innerHTML='<textarea aria-label="Edit note"></textarea><div class="row"><button class="btn" type="button">Save</button><button class="ghost" type="button">Cancel</button></div>';
@@ -324,8 +347,13 @@ csv:async()=>{if(!S.entries.length)return toast('No money records yet.');await f
 txt:async()=>{if(!S.books.length)return toast('No books yet.');await file('akosile-book-notes-'+today()+'.txt',txt(),'text/plain')},
 backup:async()=>{if(await file('akosile-backup-'+today()+'.json',JSON.stringify(S),'application/json')){S.backup=today();save();render()}},
 restore:()=>$('restore').click(),
-wipe(){toast(drive.on?'Delete every record here and in your Drive backup?':'Delete every record and note?','Yes, delete',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books,...S.words,...S.vaults,...S.journal])del[x.id]=t;S=clean({theme:old.theme,del});save();render();
+wipe(){toast(drive.on?'Delete every record here and in your Drive backup?':'Delete every record and note?','Yes, delete',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books,...S.words,...S.vaults,...S.journal])del[x.id]=t;S=clean({look:old.look,auto:old.auto,name:old.name,hide:old.hide,del});save();render();
   toast('Everything deleted','Undo',()=>{const u=Date.now()+1;for(const x of[...old.entries,...old.books,...old.words,...old.vaults,...old.journal])x.u=u;S={...old,del:Object.fromEntries(Object.entries(old.del))};save();render()})})},
+add(){stopMic();const f=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(60)&&e.what),e=>e.what.toLowerCase()).filter(([,a])=>a.length>1).sort((a,b)=>b[1].length-a[1].length).slice(0,4).map(([,a])=>a[a.length-1]);
+  $('often').innerHTML=f.map(e=>`<button class="chip" data-act="fillq" data-v="${esc(e.what)} ${e.amt}">${esc(e.what)} ${short(e.amt)}</button>`).join('');
+  $('ways').innerHTML=`<button data-act="new">${ico.money}Fill in the details</button>${S.hide.includes('books')?'':`<button data-act="newBook">${ico.books}Add a book</button>`}${S.hide.includes('journal')?'':`<button data-act="goJournal">${ico.journal}Write in my journal</button>`}`;$('add').showModal();$('q').focus()},
+fillq(b){$('q').value=b.dataset.v;$('q').focus()},goJournal(){$('add').close();location.hash='journal'},
+look(b){S.look=b.dataset.v;if(S.look!=='night'&&S.auto&&DARK.matches){S.auto=false;toast('Night when my phone goes dark is now off, so you can see it.')}save();render()},auto(){S.auto=!S.auto;save();render()},
 connect(){location.href='/api/connect'},
 keepWord(b){const w=learn.splice(+b.dataset.v,1)[0];if(w){S.words.push({id:uid(),...w,u:Date.now()});if(save())toast(`Next time it will write ${w.say}`)}render()},
 skipWord(b){learn.splice(+b.dataset.v,1);render()},
@@ -338,23 +366,24 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 document.addEventListener('submit',e=>{
   if(/^j[A-Z]/.test(e.target.id)){e.preventDefault();journalSubmit(e.target);return}
   if(e.target.id==='quick'){e.preventDefault();stopMic();const v=$('q').value.trim(),p=parse(v);
-    if(!p.amt||!p.what)return openEntry({...p,cat:p.what?guess(p.what,p.t):''},true);
-    const x={id:uid(),...p,cat:guess(p.what,p.t),u:Date.now()};const m=x.date.slice(0,7),had=days(m);S.entries.push(x);fresh=days(m)>had;const ok=save();per='month';ym=x.date.slice(0,7);render();$('q').focus();if(ok)toast(`${x.what}, ${naira(x.amt)} ${x.t==='in'?'came in':'spent'}, under ${x.cat}`,'Change',()=>openEntry(x))}
+    if(!p.amt||!p.what){$('add').close();return openEntry({...p,cat:p.what?guess(p.what,p.t):''},true)}
+    const x={id:uid(),...p,cat:guess(p.what,p.t),u:Date.now()};const m=x.date.slice(0,7),had=days(m);S.entries.push(x);fresh=days(m)>had;const ok=save();per='month';ym=x.date.slice(0,7);$('q').value='';$('add').close();render();if(ok)toast(`${x.what}, ${naira(x.amt)} ${x.t==='in'?'came in':'spent'}, under ${x.cat}`,'Change',()=>openEntry(x))}
   if(e.target.id==='wordForm'){e.preventDefault();const say=$('wSay').value.trim(),hear=$('wHear').value.trim();if(!say)return $('wSay').focus();
     const w=hear&&S.words.find(x=>x.hear.toLowerCase()===hear.toLowerCase());if(w){w.say=say;w.u=Date.now()}else S.words.push({id:uid(),hear,say,u:Date.now()});const ok=save();render();if(ok)toast('Learnt')}
   if(e.target.id==='noteForm'){e.preventDefault();stopMic();const k=curBook(),box=$('note'),v=box.value.trim();if(!v)return box.focus();
     learn=box.dataset.raw?changes(box.dataset.raw,v):[];k.notes.push({id:uid(),text:v,at:Date.now(),u:Date.now(),how:box.dataset.voice?'voice':'typed'});delete k.demo;if(save()){try{localStorage.removeItem(DRAFT+k.id)}catch{}render();if(!learn.length)toast('Note saved')}}});
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='mq'){fil.q=t.value;fil.n=60;$('mlist').innerHTML=moneyList()}
+  if(t.id==='name'){S.name=t.value.trim().slice(0,40);save()}
+  if(t.id==='mq'){fil.q=t.value;fil.n=40;$('mlist').innerHTML=moneyList()}
   if(t.id==='fc'){fil.cat=t.value;$('mlist').innerHTML=moneyList()}
   if(t.id==='bq'){bq=t.value;$('blist').innerHTML=bookList()}
   if(t.id==='note'){const k=curBook();try{t.value?localStorage.setItem(DRAFT+k.id,t.value):localStorage.removeItem(DRAFT+k.id)}catch{}}});
-$('theme').innerHTML=ico.theme;$('theme').onclick=()=>{const t=document.documentElement.dataset.theme;S.theme=(t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches)?'light':'dark';document.documentElement.dataset.theme=S.theme;save()};
+$('moreLink').innerHTML=ico.more;$('qMic').innerHTML=ico.mic;document.querySelector('.fab').innerHTML=ico.plus;DARK.addEventListener?.('change',()=>dress());
 addEventListener('hashchange',()=>{learn=[];render(true)});
 addEventListener('storage',e=>{if(e.key===KEY&&!document.querySelector('dialog[open]')&&!$('note')?.value){load();render()}});
 
 /* ---------- examples ---------- */
-function addDemo(){const add=(d,what,amt,cat,t='out')=>S.entries.push({id:uid(),t,amt,what,cat,date:ago(d),demo:1});
+function addDemo(){const add=(d,what,amt,cat,t='out')=>{const w=new Date();w.setDate(w.getDate()-d);if(d)w.setHours(8+(amt/50|0)%11,(amt/10|0)%60);S.entries.push({id:w.getTime().toString(36)+Math.random().toString(36).slice(2,7).padEnd(5,'0'),t,amt,what,cat,date:ago(d),demo:1})};
   for(let d=1;d<150;d+=9)add(d,'Fuel',14000+(d%4)*1500,'Fuel and power');
   for(let d=0;d<150;d+=5)add(d,'Bolt',2800+(d%7)*450,'Transport');
   for(let d=2;d<150;d+=7)add(d,'Lunch',3500+(d%5)*400,'Food');
@@ -364,7 +393,7 @@ function addDemo(){const add=(d,what,amt,cat,t='out')=>S.entries.push({id:uid(),
   add(12,'Outliers paperback',9500,'Books and learning');add(20,'Haircut',4000,'Clothes and care');add(16,'Cinema',8500,'Fun');
   const day=864e5;S.books.push({id:uid(),title:'Outliers',author:'Malcolm Gladwell',done:true,finished:ago(10),added:Date.now()-10*day,demo:1,notes:[
     {id:uid(),how:'voice',at:Date.now()-10*day,text:'What stayed with me is that success is not only about talent. When you were born, who your people are and the chances that opened for you all matter. The hockey players born early in the year is the example I will not forget.'},
-    {id:uid(),how:'typed',at:Date.now()-9*day,text:'Question for myself: which chances do I have now that I am not using? The practice part only works if somebody gives you room to practise.'}]},
+    {id:uid(),how:'typed',at:Date.now()-60000,text:'Question for myself: which chances do I have now that I am not using? The practice part only works if somebody gives you room to practise.'}]},
    {id:uid(),title:'Atomic Habits',author:'James Clear',done:false,finished:'',added:Date.now()-3*day,demo:1,notes:[{id:uid(),how:'voice',at:Date.now()-2*day,text:'Make the thing easy to start. That is why I want to log money in one line, not in a long form.'}]})}
 
 const had=load();if(!had&&window.claude)addDemo();

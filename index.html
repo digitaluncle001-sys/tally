@@ -3,23 +3,32 @@
 <head>
 <meta charset="utf-8">
 <title>Akosile</title>
-<meta name="claude:search" content="A personal money and reading log. Type or say what you spent or received, see totals, where the money goes and what keeps repeating, and keep spoken or typed notes on books. Deep ink blue and soft coral look, with counts drawn as tally marks. Also called an expense tracker, budget app or reading journal.">
+<meta name="claude:search" content="A personal money and reading log. Type or say what you spent or received, see totals, where the money goes and what keeps repeating, and keep spoken or typed notes on books. A calm page a day, in three looks: Quiet, Market and Night, with counts drawn as tally marks. Also called an expense tracker, budget app or reading journal.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Track your money and keep your book notes. Backs up to your own Google Drive.">
-<meta name="theme-color" content="#24346B">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="band"><header class="top"><div class="wrap">
+<header class="top"><div class="wrap">
   <a class="logo" href="#home" aria-label="Akosile home"><svg viewBox="0 0 34 30" aria-hidden="true" style="stroke-width:3.6"><path d="M6 13v13M13 8v18M20 11v15M27 4v22"/><path d="M2 24 32 11" style="stroke:var(--coral)"/></svg>Akosile</a>
   <nav id="nav" aria-label="Main"></nav>
-  <button class="icon" id="theme" type="button" aria-label="Switch between dark and white"></button>
+  <a class="icon" href="#more" id="moreLink" aria-label="More"></a>
 </div></header>
-<div class="wrap" id="banner"></div></div>
+<div class="wrap" id="banner"></div>
 <main class="wrap" id="view" tabindex="-1"></main>
+
+<button class="fab" type="button" data-act="add" aria-label="Write something down"></button>
+
+<dialog id="add" aria-labelledby="addTitle"><div class="sheet">
+  <div class="dhead"><h2 id="addTitle">Write it down</h2><button type="button" class="icon" data-act="close" aria-label="Close">✕</button></div>
+  <form class="quick" id="quick"><input id="q" aria-label="What did you spend or receive?" placeholder="Fuel 15k" autocomplete="off"><button class="icon" type="button" data-act="micq" aria-label="Say it" aria-pressed="false" id="qMic"></button><button class="btn">Add</button></form>
+  <div class="chips" id="often"></div>
+  <div class="ways" id="ways"></div>
+</div></dialog>
 
 <dialog id="entry" aria-labelledby="entryTitle"><form id="entryForm" novalidate>
   <div class="dhead"><h2 id="entryTitle">Add money</h2><button type="button" class="icon" data-act="close" aria-label="Close">✕</button></div>

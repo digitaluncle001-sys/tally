@@ -43,7 +43,8 @@ The setup above is done once, by the owner. Everyone else opens the link, taps C
 - `style.css`, `index.html`, `privacy.html`: look and pages
 - `journal.js`: the private journal. Entries are encrypted in the browser (AES-GCM, key locked with PBKDF2)
 - `api/`: Google sign-in, speech, and the journal password reset
-- `archivo*.woff2`: the Archivo font, under the licence in `archivo-LICENSE.txt`
+- `hanken*`, `rethink*`, `manrope*`: the lettering for Quiet, Market and Night, under the licences in `fonts-LICENSE.txt`
+- The three looks are the `data-look` blocks at the top of `style.css`
 - `sw.js`: opens the app without internet
 
 Keep the storage key `tally.v1` in `app.js`. It keeps the app's first name on purpose. Changing it hides people's saved records.
