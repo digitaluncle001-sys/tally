@@ -30,6 +30,13 @@
   <div class="ways" id="ways"></div>
 </div></dialog>
 
+<dialog id="sure" aria-labelledby="sureTitle"><form id="sureForm" novalidate>
+  <div class="dhead"><h2 id="sureTitle"></h2><button type="button" class="icon" data-act="close" aria-label="Close">✕</button></div>
+  <p id="sureText"></p>
+  <label class="f">Type DELETE to go on<input id="sureWord" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"></label>
+  <button class="ghost red" id="sureGo" disabled></button>
+</form></dialog>
+
 <dialog id="entry" aria-labelledby="entryTitle"><form id="entryForm" novalidate>
   <div class="dhead"><h2 id="entryTitle">Add money</h2><button type="button" class="icon" data-act="close" aria-label="Close">✕</button></div>
   <div class="seg" role="radiogroup" aria-label="Type">

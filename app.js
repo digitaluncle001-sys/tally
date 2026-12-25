@@ -118,7 +118,7 @@ async function write(blob,o){ // the recording is held until its words are safe
     const text=fix((await r.json()).text||'');rest(o.btn);if(!text)return toast('I did not hear any words. Try again, closer to the phone.');
     const box=o.box.isConnected?o.box:o.priv?$('jnote'):o.long?(curBook()?.id===o.book?$('note'):null):$('q');
     if(box){const t=[box.value.trim(),text].filter(Boolean).join(o.long?'\n':' ');put(box,t);if(o.long){if(!o.priv){box.dataset.voice='1';box.dataset.raw=t}}else $('toast').replaceChildren()}
-    else if(o.priv){let d='';try{d=(await unseal(o.priv,'draft',JSON.parse(localStorage.getItem(JDRAFT)))).text}catch{}const t=[d,text].filter(Boolean).join('\n');localStorage.setItem(JDRAFT,JSON.stringify(await seal(o.priv,'draft',{text:t})));if(J.keys.size)J.draft=t;toast('Your spoken entry is waiting in the journal.')}
+    else if(o.priv){let d='',title='';try{({text:d,title=''}=await unseal(o.priv,'draft',JSON.parse(localStorage.getItem(JDRAFT))))}catch{}const t=[d,text].filter(Boolean).join('\n');localStorage.setItem(JDRAFT,JSON.stringify(await seal(o.priv,'draft',{text:t,title})));if(J.keys.size)J.draft=t;toast('Your spoken entry is waiting in the journal.')}
     else if(o.long){const k=DRAFT+o.book;localStorage.setItem(k,[localStorage.getItem(k)||'',text].filter(Boolean).join('\n'));toast('Your spoken note is waiting in the book.')}
   }catch(e){rest(o.btn);toast(e.message==='busy'?'Too many voice notes at once. Wait a minute.':'Could not write it down. Your recording is still here.','Try again',()=>write(blob,o))}}
 /* When someone corrects a spoken note, find the words that changed, so they can be fixed by themselves next time */
@@ -262,6 +262,10 @@ function render(top){stopMic();const b=curBook();let tab=b?'books':location.hash
   $('banner').innerHTML=asked()?bar(asked().ask.at>Date.now()?`Somebody asked to reset your journal password. It can be changed ${waitText(asked().ask.at)}.`:'Your journal password can now be reset.','jStop','It was not me'):drive.err==='expired'?bar('Google Drive backup has stopped.','connect','Connect again'):demo?bar('These are examples','undemo','Clear them'):tab!=='home'||b||!n||drive.on?'':drive.err!=='setup'&&!window.claude&&n>2?bar('Keep these safe if your phone is lost','connect','Connect Drive'):n>14&&(!S.backup||S.backup<ago(30))?bar('No backup in the last 30 days','backup','Download'):'';
   const open=[...document.querySelectorAll('details[open]')].map(d=>d.id);$('view').innerHTML=b?bookView(b):VIEWS[tab]();$('view').firstElementChild.classList.add('lead');for(const d of open){const x=$(d);if(x)x.open=true}if(tab==='journal')journalFresh();if(top)scrollTo(0,0)}
 let tt;function toast(m,label,fn){clearTimeout(tt);const t=$('toast');(document.querySelector('dialog[open]')||document.body).append(t);t.replaceChildren(document.createElement('span'));t.firstChild.textContent=m;if(label){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{t.replaceChildren();fn()};t.append(b)}tt=setTimeout(()=>t.replaceChildren(),label?8000:5000)}
+/* For the things that cannot be brought back: the word must be typed, so a stray tap does nothing */
+let sureFn=null;function sure(title,text,label,fn){$('sureTitle').textContent=title;$('sureText').textContent=text;$('sureGo').textContent=label;$('sureWord').value='';$('sureGo').disabled=true;sureFn=fn;$('sure').showModal();$('sureWord').focus()}
+$('sureWord').addEventListener('input',e=>{$('sureGo').disabled=e.target.value.trim().toLowerCase()!=='delete'});
+$('sureForm').addEventListener('submit',e=>{e.preventDefault();if($('sureGo').disabled)return;$('sure').close();sureFn?.();sureFn=null});
 function remove(get,id,msg){const l=get(),i=l?l.findIndex(x=>x.id===id):-1;if(i<0)return;const[x]=l.splice(i,1);S.del[id]=Date.now();save();
   toast(msg,'Undo',()=>{const l=get();if(!l)return;delete S.del[id];x.u=Date.now()+1;if(!l.some(y=>y.id===id))l.splice(Math.min(i,l.length),0,x);save();render()})}
 
@@ -316,7 +320,7 @@ function driveCard(){const h='<h2>Google Drive backup</h2>';
   if(!drive.on)return h+`<p>${drive.err==='expired'?'The connection has ended. Connect again to carry on.':'Connect once. After that, every change is saved to your Drive by itself, and a new phone gets everything back when you connect it.'}</p><p class="muted">Akosile can only see the one file it creates in your Drive.</p><button class="btn" data-act="connect">${drive.err==='expired'?'Connect again':'Connect Google Drive'}</button>`;
   const t=drive.last?new Date(drive.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}):'';
   const msg=working?'Backing up now':drive.err==='offline'?'No internet. It will back up when you are online.':drive.err==='file'?'The backup file in your Drive could not be read, so Akosile left it alone. Your records are safe on this device.':drive.err?'Google did not answer. Akosile will try again by itself.':'On. Every change is backed up by itself.';
-  return h+`<p>${msg}</p>${t?`<p><b>Last backed up:</b> ${t}</p>`:''}<div class="row"><button class="ghost" data-act="syncNow">Back up now</button><button class="link" data-act="disconnect">Disconnect</button></div>`}
+  return h+`<p>${msg}</p>${t?`<p><b>Last backed up:</b> ${t}</p>`:''}<div class="row"><button class="ghost" data-act="syncNow">Back up now</button></div>`}
 /* Two devices are joined record by record: the newer edit wins and a delete stays deleted. */
 const newer=(a,b)=>!a?b:!b?a:a.u!==b.u?(a.u>b.u?a:b):JSON.stringify(a)>=JSON.stringify(b)?a:b;
 const join=(a,b,f=newer)=>{const m=new Map(a.map(x=>[x.id,x]));for(const x of b)m.set(x.id,m.has(x.id)?f(m.get(x.id),x):x);return [...m.values()]};
@@ -376,7 +380,7 @@ csv:async()=>{if(!S.entries.length)return toast('No money records yet.');await f
 txt:async()=>{if(!S.books.length)return toast('No books yet.');await file('akosile-book-notes-'+today()+'.txt',txt(),'text/plain')},
 backup:async()=>{if(await file('akosile-backup-'+today()+'.json',JSON.stringify(S),'application/json')){S.backup=today();save();render()}},
 restore:()=>$('restore').click(),
-wipe(){toast(drive.on?'Delete every record here and in your Drive backup?':'Delete every record and note?','Yes, delete',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books,...S.words,...S.vaults,...S.journal])del[x.id]=t;S=clean({look:old.look,auto:old.auto,name:old.name,hide:old.hide,del});save();render();
+wipe(){sure('Delete everything?',`All your money records, books, notes and journal will be deleted${drive.on?' from this phone and from your Drive backup':''}.`,'Delete everything',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books,...S.words,...S.vaults,...S.journal])del[x.id]=t;S=clean({look:old.look,auto:old.auto,name:old.name,hide:old.hide,del});save();render();
   toast('Everything deleted','Undo',()=>{const u=Date.now()+1;for(const x of[...old.entries,...old.books,...old.words,...old.vaults,...old.journal])x.u=u;S={...old,del:Object.fromEntries(Object.entries(old.del))};save();render()})})},
 add(){stopMic();const f=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(60)&&e.what),e=>e.what.toLowerCase()).filter(([,a])=>a.length>1).sort((a,b)=>b[1].length-a[1].length).slice(0,4).map(([,a])=>a[a.length-1]);
   $('often').innerHTML=f.map(e=>`<button class="chip" data-act="fillq" data-v="${esc(e.what)} ${e.amt}">${esc(e.what)} ${short(e.amt)}</button>`).join('');
@@ -390,7 +394,6 @@ keepWord(b){const w=learn.splice(+b.dataset.v,1)[0];if(w){S.words.push({id:uid()
 skipWord(b){learn.splice(+b.dataset.v,1);render()},
 delWord(b){remove(()=>S.words,b.dataset.id,'Word removed');render()},
 syncNow(){sync(true)},
-async disconnect(){try{const r=await fetch('/api/disconnect',{method:'POST',headers:{'X-Akosile':'1'}});if(!r.ok)throw 0;pass=null;setDrive({on:false,last:0,err:''});toast('Google Drive disconnected. Your backup file is still in your Drive.')}catch{toast('Could not disconnect. Check your internet and try again.')}},
 demo(){addDemo();save();render(true)},
 undemo(){S.entries=S.entries.filter(e=>!e.demo);S.books=S.books.filter(b=>!b.demo);save();render(true)}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ACT[b.dataset.act]?.(b)});
