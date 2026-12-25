@@ -82,6 +82,9 @@ function listen(btn,box,long){
   if(long)box.dataset.voice='1';
   try{start()}catch{stopMic()}}
 
+/* Counts drawn as tally marks, five to a bundle, up to 25 */
+const marks=n=>{const m=Math.min(n,25);let h='';for(let i=0;i<m;i+=5){const k=Math.min(5,m-i),c=Math.min(k,4);h+=`<svg class="tm" viewBox="0 0 ${k===5?34:c*7+1} 24">${[...Array(c)].map((_,j)=>`<path d="M${(k===5?6:4)+j*7} 3v18"/>`).join('')}${k===5?'<path class="x" d="M2 18 32 6"/>':''}</svg>`}return `<span class="tms" aria-hidden="true">${h}</span>`};
+
 /* ---------- screens ---------- */
 const TABS=[['home','Home'],['money','Money'],['books','Books'],['more','More']];
 let per='month',ym=today().slice(0,7),fil={q:'',t:'',cat:'',n:60},bq='';
@@ -98,25 +101,26 @@ home(){
     if(prev)cmp=x===0?`Same as ${mn}${cur?' by this day':''}.`:`${naira(Math.abs(x))} ${x>0?'more':'less'} than ${mn}${cur?' by this day':''}.`}
   const keep=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(90)&&e.date<=today()),e=>(e.what||e.cat).toLowerCase().trim()).filter(([,a])=>a.length>2).map(([,a])=>[a[a.length-1].what||a[0].cat,a.length,sum(a)]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).slice(0,5);
   const last=per==='year'?ym.slice(0,4)+'-12':ym,cnt=per==='year'?12:6,ms=[...Array(cnt)].map((_,i)=>shift(last,i-cnt+1)).map(m=>[m,sum(S.entries.filter(e=>e.t==='out'&&e.date.startsWith(m)))]),mx=Math.max(1,...ms.map(m=>m[1]));
-  return `<h1>${cats.length?esc(cats[0][0])+' took the most':S.entries.length?'Nothing spent here yet':'Know where your money goes'}<b>.</b></h1>
-  <form class="quick" id="quick"><input id="q" aria-label="What did you spend or receive?" placeholder="Fuel 15k" autocomplete="off"><button class="icon" type="button" data-act="micq" aria-label="Say it" aria-pressed="false">${ico.mic}</button><button class="btn">Add</button></form>
+  return `<section class="hero" aria-label="Summary"><form class="quick" id="quick"><input id="q" aria-label="What did you spend or receive?" placeholder="Fuel 15k" autocomplete="off"><button class="icon" type="button" data-act="micq" aria-label="Say it" aria-pressed="false">${ico.mic}</button><button class="btn">Add</button></form>
   <div class="row between"><div class="chips">${[['month','Month'],['year','Year'],['all','All time']].map(([k,l])=>`<button class="chip" data-act="per" data-v="${k}" aria-pressed="${per===k}">${l}</button>`).join('')}</div>
   <div class="row" style="gap:0">${per==='all'?'':`<button class="icon" data-act="step" data-v="-1" aria-label="Earlier">${ico.l}</button><b>${perName()}</b><button class="icon" data-act="step" data-v="1" aria-label="Later">${ico.r}</button>`}</div></div>
-  <div class="home"><section class="card receipt" aria-label="Summary"><div><p class="lab">Total spent, ${perName()}</p><p class="fig xl">${naira(spent)}</p></div>${cmp?`<p class="muted">${cmp}</p>`:''}
-    <div class="two"><div><p class="lab">Came in</p><p class="fig green">${naira(got)}</p></div><div><p class="lab">${left<0?'Overspent by':'Left'}</p><p class="fig ${left<0?'red':''}">${naira(Math.abs(left))}</p></div></div>
-    <div class="perf"></div><h2>Where it went</h2>
+  <div><p class="lab">Total spent, ${perName()}</p><p class="fig xl">${naira(spent)}</p>${cmp?`<p class="muted" style="margin-top:8px">${cmp}</p>`:''}</div>
+  <div class="two"><div><p class="lab">Came in</p><p class="fig">${naira(got)}</p></div><div><p class="lab">${left<0?'Overspent by':'Left'}</p><p class="fig">${naira(Math.abs(left))}</p></div></div></section>
+  <h1>${cats.length?esc(cats[0][0])+' took the most':S.entries.length?'Nothing spent here yet':'Know where your money goes'}</h1>
+  <div class="home"><section class="card"><h2>Where it went</h2>
     ${cats.length?`<div>${cats.map(([c,v,n],i)=>`<button class="bar ${i?'':'first'}" data-act="cat" data-v="${esc(c)}"><span><span>${esc(c)}</span><span>${naira(v)} <span class="muted">${Math.round(v/spent*100)}%</span></span></span><i><u style="width:${v/spent*100}%"></u></i></button>`).join('')}</div>`:'<p class="muted">Type something like "Bolt 3,500" above and tap Add.</p>'}
   </section><div class="home" style="grid-template-columns:minmax(0,1fr)">
-    <section class="card"><div><h2>You keep spending on</h2><p class="muted">Bought 3 times or more in the last 90 days</p></div>${keep.length?`<ul>${keep.map(([w,n,v])=>`<li><button class="item" data-act="find" data-v="${esc(w)}"><span><b>${esc(w)}</b><small>${n} times, about ${naira(Math.round(v/n))} each</small></span><span class="fig">${naira(v)}</span></button></li>`).join('')}</ul>`:'<p class="muted">Nothing has repeated enough yet. This fills up as you log.</p>'}</section>
+    <section class="card"><div><h2>You keep spending on</h2><p class="muted">Bought 3 times or more in the last 90 days</p></div>${keep.length?`<ul>${keep.map(([w,n,v])=>`<li><button class="item" data-act="find" data-v="${esc(w)}"><span><b>${esc(w)}</b>${marks(n)}<small>${n} times, about ${naira(Math.round(v/n))} each</small></span><span class="fig">${naira(v)}</span></button></li>`).join('')}</ul>`:'<p class="muted">Nothing has repeated enough yet. This fills up as you log.</p>'}</section>
     <section class="card"><h2>Spent by month</h2><div class="months">${ms.map(([m,v])=>`<button data-act="month" data-v="${m}" ${m===ym&&per==='month'?'aria-current="true"':''} aria-label="${say(m,{month:'long',year:'numeric'})}, ${naira(v)}">${cnt===6&&v?short(v):''}<u style="height:${v/mx*68}%"></u>${say(m,{month:'short'}).slice(0,3)}</button>`).join('')}</div></section>
   </div></div>`},
-money(){return `<div class="row between"><h1>Money<b>.</b></h1><button class="btn" data-act="new">Add</button></div>
+money(){return `<div class="row between"><h1>Money</h1><button class="btn" data-act="new">Add</button></div>
   <input id="mq" type="search" aria-label="Search money" placeholder="Search, e.g. fuel" value="${esc(fil.q)}">
   <div class="row"><div class="chips">${[['','All'],['out','Spent'],['in','Came in']].map(([k,l])=>`<button class="chip" data-act="ft" data-v="${k}" aria-pressed="${fil.t===k}">${l}</button>`).join('')}</div>
   <select id="fc" aria-label="Category" style="width:auto;min-height:44px;padding:8px 12px"><option value="">Every category</option>${[...new Set(S.entries.map(e=>e.cat))].sort().map(c=>`<option ${c===fil.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div id="mlist" class="home" style="grid-template-columns:minmax(0,1fr)">${moneyList()}</div>`},
-books(){return `<div class="row between"><h1>Books<b>.</b></h1><button class="btn" data-act="newBook">Add a book</button></div>
+books(){return `<div class="row between"><h1>Books</h1><button class="btn" data-act="newBook">Add a book</button></div>
+  ${(y=>{const n=S.books.filter(b=>b.done&&(b.finished||'').startsWith(y)).length;return n?`<div class="row">${marks(n)}<b>${plural(n,'book')} read in ${y}</b></div>`:''})(today().slice(0,4))}
   ${S.books.length?`<input id="bq" type="search" aria-label="Search books and notes" placeholder="Search every book and note" value="${esc(bq)}">`:''}<div id="blist" class="books">${bookList()}</div>`},
-more(){return `<h1>Yours to keep<b>.</b></h1><div class="cols">
+more(){return `<h1>Yours to keep</h1><div class="cols">
   <section class="card" id="driveCard">${driveCard()}</section>
   <section class="card"><h2>Take it out</h2><p class="muted">The money file opens in Excel or Google Sheets.</p><button class="ghost" data-act="csv">Download money (CSV)</button><button class="ghost" data-act="txt">Download book notes (text)</button></section>
   <section class="card"><h2>Your own copy</h2><p class="muted">A file you keep yourself. You do not need this once Google Drive is connected.</p><p><b>Last downloaded:</b> ${S.backup?day(S.backup):'never'}</p><button class="ghost" data-act="backup">Download backup</button><button class="ghost" data-act="restore">Restore from a backup</button></section>
@@ -132,13 +136,13 @@ function bookList(){const q=bq.toLowerCase();if(!S.books.length)return `<div cla
   return a.map(b=>{const hit=(q&&b.notes.find(n=>n.text.toLowerCase().includes(q)))||b.notes[b.notes.length-1];let s=hit?hit.text:'';if(q&&hit){const i=s.toLowerCase().indexOf(q);if(i>60)s='…'+s.slice(i-40)}
     return `<a class="card bk" href="#book-${esc(b.id)}"><div><h3>${esc(b.title)}</h3><span class="muted">${esc(b.author)}</span></div>${s?`<p>${esc(s.slice(0,240))}</p>`:'<p class="muted">No notes yet</p>'}<div class="row between"><span class="tag ${b.done?'ok':''}">${b.done?'Read':'Reading'}</span><span class="muted">${plural(b.notes.length,'note')}</span></div></a>`}).join('')||'<div class="empty"><h2>No match</h2><p>No book or note has that word.</p></div>'}
 function bookView(b){let d='';try{d=localStorage.getItem(DRAFT+b.id)||''}catch{}
-  return `<div><a class="link" href="#books" style="display:inline-flex;align-items:center;text-decoration:none">${ico.l} All books</a><h1>${esc(b.title)}<b>.</b></h1><div class="row" style="margin-top:10px"><span>${esc(b.author)}</span><span class="tag ${b.done?'ok':''}">${b.done?'Read'+(b.finished?', '+say(b.finished,{day:'numeric',month:'short',year:'numeric'}):''):'Reading'}</span><button class="link" data-act="editBook" data-id="${esc(b.id)}">Edit</button></div></div>
+  return `<div><a class="link" href="#books" style="display:inline-flex;align-items:center;text-decoration:none">${ico.l} All books</a><h1>${esc(b.title)}</h1><div class="row" style="margin-top:10px"><span>${esc(b.author)}</span><span class="tag ${b.done?'ok':''}">${b.done?'Read'+(b.finished?', '+say(b.finished,{day:'numeric',month:'short',year:'numeric'}):''):'Reading'}</span><button class="link" data-act="editBook" data-id="${esc(b.id)}">Edit</button></div></div>
   <form class="card" id="noteForm" data-id="${esc(b.id)}"><h2>What stayed with you?</h2><textarea id="note" aria-label="New note" placeholder="Tap Speak and talk, type it, or paste a chat you had about the book.">${esc(d)}</textarea><div class="row"><button class="ghost" style="min-height:56px" type="button" data-act="micn" aria-pressed="false">${ico.mic}<span>Speak</span></button><button class="btn">Save note</button></div></form>
   ${b.notes.length?[...b.notes].reverse().map(n=>`<article class="card note" id="n-${esc(n.id)}"><p>${esc(n.text)}</p><div class="row between"><span class="muted">${n.how==='voice'?'Spoken':'Written'}, ${new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}</span><span class="row"><button class="link" data-act="editNote" data-id="${esc(n.id)}">Edit</button><button class="link" data-act="delNote" data-id="${esc(n.id)}">Delete</button></span></div></article>`).join(''):'<p class="muted">Your notes on this book will show here.</p>'}`}
 
 const curBook=()=>S.books.find(b=>'#book-'+b.id===location.hash);
 function render(top){stopMic();const b=curBook();let tab=b?'books':location.hash.slice(1);if(!VIEWS[tab])tab='home';
-  const t=S.theme;if(t)document.documentElement.dataset.theme=t;
+  if(S.theme)document.documentElement.dataset.theme=S.theme;
   $('nav').innerHTML=TABS.map(([k,l])=>`<a href="#${k}" ${k===tab?'aria-current="page"':''}>${ico[k]}${l}</a>`).join('');
   const demo=S.entries.some(e=>e.demo)||S.books.some(x=>x.demo),n=S.entries.length+S.books.length;
   $('banner').innerHTML=demo?'<div class="warn"><span>These are example records, so you can see how it works.</span><button class="ghost" data-act="undemo">Clear examples</button></div>':!n&&!drive.on?`<div class="warn"><span>New here? Look around with examples. Changed phones? Connect Google Drive to get your records back.</span><span class="row"><button class="ghost" data-act="demo">Show examples</button>${window.claude||drive.err==='setup'?'':'<button class="ghost" data-act="connect">Connect</button>'}</span></div>`:drive.err==='expired'?'<div class="warn"><span>Google Drive backup has stopped. Connect it again to carry on.</span><button class="ghost" data-act="connect">Connect again</button></div>':!drive.on&&drive.err!=='setup'&&!window.claude?'<div class="warn"><span>Connect Google Drive once, so a lost phone does not take your records.</span><button class="ghost" data-act="connect">Connect</button></div>':!drive.on&&n>14&&(!S.backup||S.backup<ago(30))?'<div class="warn"><span>No backup in the last 30 days.</span><button class="ghost" data-act="backup">Download backup</button></div>':'';
@@ -273,7 +277,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='fc'){fil.cat=t.value;$('mlist').innerHTML=moneyList()}
   if(t.id==='bq'){bq=t.value;$('blist').innerHTML=bookList()}
   if(t.id==='note'){const k=curBook();try{t.value?localStorage.setItem(DRAFT+k.id,t.value):localStorage.removeItem(DRAFT+k.id)}catch{}}});
-$('theme').innerHTML=ico.theme;$('theme').onclick=()=>{S.theme=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=S.theme;save()};
+$('theme').innerHTML=ico.theme;$('theme').onclick=()=>{const t=document.documentElement.dataset.theme;S.theme=(t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches)?'light':'dark';document.documentElement.dataset.theme=S.theme;save()};
 addEventListener('hashchange',()=>render(true));
 addEventListener('storage',e=>{if(e.key===KEY&&!document.querySelector('dialog[open]')&&!$('note')?.value){load();render()}});
 

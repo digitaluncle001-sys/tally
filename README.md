@@ -18,6 +18,9 @@ In https://console.cloud.google.com:
 
 Open the app and tap Connect. Never put the secret in this repository.
 
+## Sharing with other people
+The setup above is done once, by the owner. Everyone else opens the link, taps Connect and picks their own Google account. Each person's records go to their own Drive, and nobody can see another person's, the owner included.
+
 ## How backup works
 - It runs a few seconds after each change, when the app opens, and when the internet returns.
 - It uses one file in Drive. Tally can only see files it created.
@@ -29,6 +32,7 @@ Open the app and tap Connect. Never put the secret in this repository.
 - `app.js`: everything the app does. New sections go in `TABS` and `VIEWS`
 - `style.css`, `index.html`, `privacy.html`: look and pages
 - `api/`: Google sign-in
+- `archivo*.woff2`: the Archivo font, under the licence in `archivo-LICENSE.txt`
 - `sw.js`: opens the app without internet
 
 Keep the storage key `tally.v1` in `app.js`. Changing it hides people's saved records.
