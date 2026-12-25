@@ -1,0 +1,301 @@
+'use strict';
+/* Tally. Records are saved in this browser first, then backed up to the person's own Google Drive once connected.
+   To add a new section later: add it to TABS and write a function for it in VIEWS. */
+const KEY='tally.v1', DRAFT='tally.draft.';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+const at=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1)};
+const shift=(ym,n)=>{const d=at(ym);d.setDate(1);d.setMonth(d.getMonth()+n);return iso(d).slice(0,7)};
+const say=(s,o)=>at(s).toLocaleDateString('en-GB',o);
+const day=s=>s===today()?'Today':s===ago(1)?'Yesterday':say(s,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const n0=n=>(+n).toLocaleString('en-NG',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const naira=n=>(n<0?'−':'')+'₦'+n0(Math.abs(n));
+const short=n=>'₦'+(n>=1e6?+(n/1e6).toFixed(1)+'m':n>=1e3?Math.round(n/1e3)+'k':Math.round(n));
+const sum=a=>Math.round(a.reduce((t,e)=>t+e.amt,0)*100)/100;
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const I=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const ico={home:I('<path d="M4 11 12 4l8 7v9H4z"/>'),money:I('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'),books:I('<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>'),more:I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'),
+mic:I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),theme:I('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M15 6v12M18 8v8"/>'),l:I('<path d="m14 6-6 6 6 6"/>'),r:I('<path d="m10 6 6 6-6 6"/>')};
+
+/* ---------- categories ---------- */
+const CATS={out:['Food','Transport','Fuel and power','Data and airtime','Rent and home','Family and giving','Health','Work','Books and learning','Clothes and care','Fun','Other'],
+in:['Salary','Client work','Business','Gift','Other']};
+const HINTS=[['Fuel and power',/\b(fuel|petrol|diesel|gen|generator|nepa|phcn|electricity|prepaid|gas|light bill)\b/],['Data and airtime',/\b(data|airtime|recharge|mtn|glo|airtel|9mobile|internet|wifi|subscription)\b/],
+['Transport',/\b(bolt|uber|indrive|bus|danfo|keke|okada|brt|taxi|cab|transport|flight|fare|t ?fare|parking|toll)\b/],['Food',/\b(food|rice|bread|eggs?|suya|shawarma|lunch|dinner|breakfast|amala|jollof|chicken|snacks?|drinks?|water|market|groceries|restaurant|pizza|beans|yam|fish|meat|provisions|coffee|tea)\b/],
+['Rent and home',/\b(rent|landlord|plumber|electrician|furniture|cleaning|laundry|service charge|estate)\b/],['Family and giving',/\b(mum|mom|dad|mother|father|brother|sister|family|church|tithe|offering|mosque|zakat|gift|donation|wedding|aso ?ebi)\b/],
+['Health',/\b(hospital|drugs|pharmacy|medicine|clinic|doctor|gym|test)\b/],['Books and learning',/\b(books?|course|school|fees|tuition|training)\b/],['Work',/\b(domain|hosting|software|canva|claude|printing|laptop|office|ads?)\b/],
+['Clothes and care',/\b(shirts?|shoes?|clothes|barber|haircut|hair|salon|cream|perfume|tailor)\b/],['Fun',/\b(movies?|cinema|netflix|spotify|party|game|outing|hangout|club)\b/]];
+const HINTIN=[['Salary',/\b(salary|wages?|payroll)\b/],['Client work',/\b(client|project|invoice|gig|freelance|contract)\b/],['Business',/\b(sales?|business|customer|profit)\b/],['Gift',/\b(gift|dash|birthday)\b/]];
+
+/* ---------- saved data ---------- */
+let S={entries:[],books:[],cats:{out:[],in:[]},theme:'',backup:'',del:{}};
+const str=(v,n)=>String(v??'').slice(0,n), okD=s=>/^\d{4}-\d\d-\d\d$/.test(s);
+function clean(d){ // accepts only what we understand, from storage or a backup file
+  const id=v=>/^[\w-]{1,40}$/.test(v)?v:uid();
+  return {entries:(Array.isArray(d.entries)?d.entries:[]).filter(e=>e&&+e.amt>0&&isFinite(e.amt)&&okD(e.date)).map(e=>({id:id(e.id),t:e.t==='in'?'in':'out',amt:+e.amt,what:str(e.what,120),cat:str(e.cat,40)||'Other',date:e.date,u:+e.u||1,...(e.demo&&{demo:1})})),
+  books:(Array.isArray(d.books)?d.books:[]).filter(b=>b&&b.title).map(b=>({id:id(b.id),title:str(b.title,160),author:str(b.author,120),done:b.done===true,finished:okD(b.finished)?b.finished:'',added:+b.added||1,u:+b.u||1,...(b.demo&&{demo:1}),
+    notes:(Array.isArray(b.notes)?b.notes:[]).filter(n=>n&&n.text).map(n=>({id:id(n.id),text:str(n.text,200000),at:+n.at||1,how:n.how==='voice'?'voice':'typed',u:+n.u||+n.at||1}))})),
+  cats:{out:[],in:[],...Object.fromEntries(['out','in'].map(t=>[t,(Array.isArray(d.cats?.[t])?d.cats[t]:[]).map(c=>str(c,40)).filter(Boolean)]))},theme:d.theme==='light'||d.theme==='dark'?d.theme:'',backup:okD(d.backup)?d.backup:'',
+  del:Object.fromEntries(Object.entries(d.del&&typeof d.del==='object'?d.del:{}).filter(([k,v])=>/^[\w-]{1,40}$/.test(k)&&+v>0).map(([k,v])=>[k,+v]))}}
+function load(){try{const r=localStorage.getItem(KEY);if(r){S=clean(JSON.parse(r));return true}}catch{}return false}
+const store=()=>localStorage.setItem(KEY,JSON.stringify(S));
+function save(){try{store();soon();return true}catch{toast('Could not save on this device. Download a backup from More now.');return false}}
+const catsFor=t=>[...new Set([...CATS[t].slice(0,-1),...S.cats[t],'Other'])];
+
+/* ---------- understanding "fuel 15k" ---------- */
+function guess(what,t){const w=what.toLowerCase().trim();const old=S.entries.filter(e=>e.t===t&&e.what.toLowerCase()===w).pop();
+  if(old)return old.cat;const h=(t==='in'?HINTIN:HINTS).find(([,r])=>r.test(w));return h?h[0]:'Other'}
+function money(s){const m=String(s).replace(/[₦,\s]/g,'').match(/^(?:ngn|n)?(\d+(?:\.\d+)?)(k|m)?$/i);return m?Math.round(m[1]*({k:1e3,m:1e6}[(m[2]||'').toLowerCase()]||1)*100)/100:0}
+function parse(s){
+  let best=null;const re=/(?:₦|\bngn\s*|\bn(?=\d))?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|thousand|million)?(?![a-z\d])(?:\s*naira\b)?/gi;
+  for(const m of s.matchAll(re)){const u=(m[2]||'')[0]?.toLowerCase();const v=+m[1].replace(/,/g,'')*(u==='k'||u==='t'?1e3:u==='m'?1e6:1);if(v>0&&(!best||v>=best.v))best={v,m}}
+  const t=/\b(received|paid me|sent me|gave me|salary|earned|income|credited|came in|got paid)\b/i.test(s)?'in':'out';
+  const date=/\byesterday\b/i.test(s)?ago(1):today();
+  let w=best?s.slice(0,best.m.index)+' '+s.slice(best.m.index+best.m[0].length):s;
+  w=w.replace(/\b(today|yesterday)\b/gi,' ').replace(/\s+/g,' ').trim();
+  let p;do{p=w;w=w.replace(/^(i|just|spent|paid|bought|used|received|earned|on|for|from|of|got)\b\s*/i,'').replace(/\s*\b(on|for|from|naira|paid me|sent me|gave me|came in)$/i,'').replace(/^[\s,.:-]+|[\s,.:-]+$/g,'')}while(p!==w);
+  return {t,amt:best?Math.round(best.v*100)/100:0,what:cap(w).slice(0,120),date}}
+
+/* ---------- speech to text ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let mic=null;
+function stopMic(){if(mic){const m=mic;mic=null;try{m.rec.stop()}catch{}m.done()}}
+function listen(btn,box,long){
+  if(mic){const same=mic.btn===btn;stopMic();if(same)return}
+  if(!SR){box.focus();toast("This browser can't turn speech into text. Tap the mic on your phone keyboard instead.");return}
+  const me={btn,done(){btn.classList.remove('on');btn.setAttribute('aria-pressed','false');const l=btn.querySelector('span');if(l)l.textContent='Speak'}};
+  let base=box.value.trim();mic=me;
+  const start=()=>{const r=me.rec=new SR();r.lang='en-NG';r.continuous=long;r.interimResults=true;let now='';
+    r.onresult=e=>{const f=[];let live='';for(const x of e.results){const s=x[0].transcript.trim();if(!s)continue;
+        if(x.isFinal){const l=f[f.length-1];if(l&&s.toLowerCase().startsWith(l.toLowerCase()))f[f.length-1]=s;else f.push(s)}else live+=' '+s} // some Android phones repeat earlier words
+      now=(f.join(' ')+live).replace(/\s+/g,' ').trim();if(!box.isConnected)return stopMic();
+      box.value=[base,now].filter(Boolean).join(long&&base?'\n':' ');box.dispatchEvent(new Event('input',{bubbles:true}))};
+    r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;if(mic===me)stopMic();
+      toast(e.error==='network'?'Speech needs internet. You can type it for now.':"The mic isn't allowed here. Tap the mic on your phone keyboard, or type it.")};
+    r.onend=()=>{if(mic!==me)return;base=box.value.trim();if(long)setTimeout(()=>{if(mic===me)try{start()}catch{stopMic()}},250);else stopMic()};
+    r.start()};
+  btn.classList.add('on');btn.setAttribute('aria-pressed','true');const l=btn.querySelector('span');if(l)l.textContent='Stop';
+  if(long)box.dataset.voice='1';
+  try{start()}catch{stopMic()}}
+
+/* ---------- screens ---------- */
+const TABS=[['home','Home'],['money','Money'],['books','Books'],['more','More']];
+let per='month',ym=today().slice(0,7),fil={q:'',t:'',cat:'',n:60},bq='';
+const inPer=e=>per==='all'||e.date.startsWith(per==='year'?ym.slice(0,4):ym);
+const perName=()=>per==='all'?'All time':per==='year'?ym.slice(0,4):say(ym,{month:'long',year:'numeric'});
+const group=(a,k)=>{const m=new Map();for(const e of a){const x=k(e);m.has(x)?m.get(x).push(e):m.set(x,[e])}return [...m]};
+const entryRow=e=>`<li><button class="item" data-act="edit" data-id="${esc(e.id)}"><span><b>${esc(e.what||e.cat)}</b><small>${esc(e.cat)}</small></span><span class="fig ${e.t==='in'?'green':''}">${e.t==='in'?'+':''}${naira(e.amt)}</span></button></li>`;
+const VIEWS={
+home(){
+  const now=S.entries.filter(inPer),out=now.filter(e=>e.t==='out'),spent=sum(out),got=sum(now.filter(e=>e.t==='in')),left=Math.round((got-spent)*100)/100;
+  const cats=group(out,e=>e.cat).map(([c,a])=>[c,sum(a),a.length]).sort((a,b)=>b[1]-a[1]);
+  const cur=ym===today().slice(0,7);let cmp='';
+  if(per==='month'){const d=cur?today().slice(8):'31',pm=shift(ym,-1),prev=sum(S.entries.filter(e=>e.t==='out'&&e.date.startsWith(pm)&&e.date.slice(8)<=d)),x=spent-prev,mn=say(pm,{month:'long'});
+    if(prev)cmp=x===0?`Same as ${mn}${cur?' by this day':''}.`:`${naira(Math.abs(x))} ${x>0?'more':'less'} than ${mn}${cur?' by this day':''}.`}
+  const keep=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(90)&&e.date<=today()),e=>(e.what||e.cat).toLowerCase().trim()).filter(([,a])=>a.length>2).map(([,a])=>[a[a.length-1].what||a[0].cat,a.length,sum(a)]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).slice(0,5);
+  const last=per==='year'?ym.slice(0,4)+'-12':ym,cnt=per==='year'?12:6,ms=[...Array(cnt)].map((_,i)=>shift(last,i-cnt+1)).map(m=>[m,sum(S.entries.filter(e=>e.t==='out'&&e.date.startsWith(m)))]),mx=Math.max(1,...ms.map(m=>m[1]));
+  return `<h1>${cats.length?esc(cats[0][0])+' took the most':S.entries.length?'Nothing spent here yet':'Know where your money goes'}<b>.</b></h1>
+  <form class="quick" id="quick"><input id="q" aria-label="What did you spend or receive?" placeholder="Fuel 15k" autocomplete="off"><button class="icon" type="button" data-act="micq" aria-label="Say it" aria-pressed="false">${ico.mic}</button><button class="btn">Add</button></form>
+  <div class="row between"><div class="chips">${[['month','Month'],['year','Year'],['all','All time']].map(([k,l])=>`<button class="chip" data-act="per" data-v="${k}" aria-pressed="${per===k}">${l}</button>`).join('')}</div>
+  <div class="row" style="gap:0">${per==='all'?'':`<button class="icon" data-act="step" data-v="-1" aria-label="Earlier">${ico.l}</button><b>${perName()}</b><button class="icon" data-act="step" data-v="1" aria-label="Later">${ico.r}</button>`}</div></div>
+  <div class="home"><section class="card receipt" aria-label="Summary"><div><p class="lab">Total spent, ${perName()}</p><p class="fig xl">${naira(spent)}</p></div>${cmp?`<p class="muted">${cmp}</p>`:''}
+    <div class="two"><div><p class="lab">Came in</p><p class="fig green">${naira(got)}</p></div><div><p class="lab">${left<0?'Overspent by':'Left'}</p><p class="fig ${left<0?'red':''}">${naira(Math.abs(left))}</p></div></div>
+    <div class="perf"></div><h2>Where it went</h2>
+    ${cats.length?`<div>${cats.map(([c,v,n],i)=>`<button class="bar ${i?'':'first'}" data-act="cat" data-v="${esc(c)}"><span><span>${esc(c)}</span><span>${naira(v)} <span class="muted">${Math.round(v/spent*100)}%</span></span></span><i><u style="width:${v/spent*100}%"></u></i></button>`).join('')}</div>`:'<p class="muted">Type something like "Bolt 3,500" above and tap Add.</p>'}
+  </section><div class="home" style="grid-template-columns:minmax(0,1fr)">
+    <section class="card"><div><h2>You keep spending on</h2><p class="muted">Bought 3 times or more in the last 90 days</p></div>${keep.length?`<ul>${keep.map(([w,n,v])=>`<li><button class="item" data-act="find" data-v="${esc(w)}"><span><b>${esc(w)}</b><small>${n} times, about ${naira(Math.round(v/n))} each</small></span><span class="fig">${naira(v)}</span></button></li>`).join('')}</ul>`:'<p class="muted">Nothing has repeated enough yet. This fills up as you log.</p>'}</section>
+    <section class="card"><h2>Spent by month</h2><div class="months">${ms.map(([m,v])=>`<button data-act="month" data-v="${m}" ${m===ym&&per==='month'?'aria-current="true"':''} aria-label="${say(m,{month:'long',year:'numeric'})}, ${naira(v)}">${cnt===6&&v?short(v):''}<u style="height:${v/mx*68}%"></u>${say(m,{month:'short'}).slice(0,3)}</button>`).join('')}</div></section>
+  </div></div>`},
+money(){return `<div class="row between"><h1>Money<b>.</b></h1><button class="btn" data-act="new">Add</button></div>
+  <input id="mq" type="search" aria-label="Search money" placeholder="Search, e.g. fuel" value="${esc(fil.q)}">
+  <div class="row"><div class="chips">${[['','All'],['out','Spent'],['in','Came in']].map(([k,l])=>`<button class="chip" data-act="ft" data-v="${k}" aria-pressed="${fil.t===k}">${l}</button>`).join('')}</div>
+  <select id="fc" aria-label="Category" style="width:auto;min-height:44px;padding:8px 12px"><option value="">Every category</option>${[...new Set(S.entries.map(e=>e.cat))].sort().map(c=>`<option ${c===fil.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div id="mlist" class="home" style="grid-template-columns:minmax(0,1fr)">${moneyList()}</div>`},
+books(){return `<div class="row between"><h1>Books<b>.</b></h1><button class="btn" data-act="newBook">Add a book</button></div>
+  ${S.books.length?`<input id="bq" type="search" aria-label="Search books and notes" placeholder="Search every book and note" value="${esc(bq)}">`:''}<div id="blist" class="books">${bookList()}</div>`},
+more(){return `<h1>Yours to keep<b>.</b></h1><div class="cols">
+  <section class="card" id="driveCard">${driveCard()}</section>
+  <section class="card"><h2>Take it out</h2><p class="muted">The money file opens in Excel or Google Sheets.</p><button class="ghost" data-act="csv">Download money (CSV)</button><button class="ghost" data-act="txt">Download book notes (text)</button></section>
+  <section class="card"><h2>Your own copy</h2><p class="muted">A file you keep yourself. You do not need this once Google Drive is connected.</p><p><b>Last downloaded:</b> ${S.backup?day(S.backup):'never'}</p><button class="ghost" data-act="backup">Download backup</button><button class="ghost" data-act="restore">Restore from a backup</button></section>
+  <section class="card"><h2>Put it on your home screen</h2><p>Android: open the browser menu, then "Add to Home screen". iPhone: tap Share, then "Add to Home Screen". On iPhone, do this first, then connect Google Drive from the home screen app.</p></section>
+  <section class="card"><h2>Privacy</h2><p>Your records stay between this device and your own Google Drive. Anyone you share the link with starts with their own empty Tally. When you tap the mic, your phone's browser may send the sound to Google or Apple to turn it into words. Tally keeps the words, not the sound.</p><a class="link" href="privacy.html">Read the privacy page</a></section>
+  <section class="card"><h2>Start over</h2><p class="muted">This removes everything on this device${drive.on?' and in your Drive backup':''}.</p><button class="ghost red" data-act="wipe">Delete everything</button></section></div>`}};
+function moneyList(){const q=fil.q.toLowerCase();const a=S.entries.filter(e=>(!fil.t||e.t===fil.t)&&(!fil.cat||e.cat===fil.cat)&&(!q||(e.what+' '+e.cat).toLowerCase().includes(q))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.id<b.id?1:-1);
+  if(!a.length)return `<div class="empty"><h2>${S.entries.length?'No match':'Nothing here yet'}</h2><p>${S.entries.length?'Try another word or category.':'Add the last thing you paid for.'}</p></div>`;
+  const o=sum(a.filter(e=>e.t==='out')),i=sum(a.filter(e=>e.t==='in'));
+  return `<p><b>${plural(a.length,'record')}</b>${o?`, ${naira(o)} spent`:''}${i?`, <span class="green">${naira(i)} came in</span>`:''}</p><section class="card">${group(a.slice(0,fil.n),e=>e.date).map(([d,x])=>`<div><p class="lab">${day(d)}</p><ul>${x.map(entryRow).join('')}</ul></div>`).join('')}</section>${a.length>fil.n?'<button class="ghost" data-act="older">Show older</button>':''}`}
+function bookList(){const q=bq.toLowerCase();if(!S.books.length)return `<div class="empty"><h2>No books yet</h2><p>Add the last book you finished, then say what stayed with you.</p></div>`;
+  const a=S.books.filter(b=>!q||(b.title+' '+b.author+' '+b.notes.map(n=>n.text).join(' ')).toLowerCase().includes(q)).sort((a,b)=>(a.done-b.done)||b.added-a.added);
+  return a.map(b=>{const hit=(q&&b.notes.find(n=>n.text.toLowerCase().includes(q)))||b.notes[b.notes.length-1];let s=hit?hit.text:'';if(q&&hit){const i=s.toLowerCase().indexOf(q);if(i>60)s='…'+s.slice(i-40)}
+    return `<a class="card bk" href="#book-${esc(b.id)}"><div><h3>${esc(b.title)}</h3><span class="muted">${esc(b.author)}</span></div>${s?`<p>${esc(s.slice(0,240))}</p>`:'<p class="muted">No notes yet</p>'}<div class="row between"><span class="tag ${b.done?'ok':''}">${b.done?'Read':'Reading'}</span><span class="muted">${plural(b.notes.length,'note')}</span></div></a>`}).join('')||'<div class="empty"><h2>No match</h2><p>No book or note has that word.</p></div>'}
+function bookView(b){let d='';try{d=localStorage.getItem(DRAFT+b.id)||''}catch{}
+  return `<div><a class="link" href="#books" style="display:inline-flex;align-items:center;text-decoration:none">${ico.l} All books</a><h1>${esc(b.title)}<b>.</b></h1><div class="row" style="margin-top:10px"><span>${esc(b.author)}</span><span class="tag ${b.done?'ok':''}">${b.done?'Read'+(b.finished?', '+say(b.finished,{day:'numeric',month:'short',year:'numeric'}):''):'Reading'}</span><button class="link" data-act="editBook" data-id="${esc(b.id)}">Edit</button></div></div>
+  <form class="card" id="noteForm" data-id="${esc(b.id)}"><h2>What stayed with you?</h2><textarea id="note" aria-label="New note" placeholder="Tap Speak and talk, type it, or paste a chat you had about the book.">${esc(d)}</textarea><div class="row"><button class="ghost" style="min-height:56px" type="button" data-act="micn" aria-pressed="false">${ico.mic}<span>Speak</span></button><button class="btn">Save note</button></div></form>
+  ${b.notes.length?[...b.notes].reverse().map(n=>`<article class="card note" id="n-${esc(n.id)}"><p>${esc(n.text)}</p><div class="row between"><span class="muted">${n.how==='voice'?'Spoken':'Written'}, ${new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}</span><span class="row"><button class="link" data-act="editNote" data-id="${esc(n.id)}">Edit</button><button class="link" data-act="delNote" data-id="${esc(n.id)}">Delete</button></span></div></article>`).join(''):'<p class="muted">Your notes on this book will show here.</p>'}`}
+
+const curBook=()=>S.books.find(b=>'#book-'+b.id===location.hash);
+function render(top){stopMic();const b=curBook();let tab=b?'books':location.hash.slice(1);if(!VIEWS[tab])tab='home';
+  const t=S.theme;if(t)document.documentElement.dataset.theme=t;
+  $('nav').innerHTML=TABS.map(([k,l])=>`<a href="#${k}" ${k===tab?'aria-current="page"':''}>${ico[k]}${l}</a>`).join('');
+  const demo=S.entries.some(e=>e.demo)||S.books.some(x=>x.demo),n=S.entries.length+S.books.length;
+  $('banner').innerHTML=demo?'<div class="warn"><span>These are example records, so you can see how it works.</span><button class="ghost" data-act="undemo">Clear examples</button></div>':!n&&!drive.on?`<div class="warn"><span>New here? Look around with examples. Changed phones? Connect Google Drive to get your records back.</span><span class="row"><button class="ghost" data-act="demo">Show examples</button>${window.claude||drive.err==='setup'?'':'<button class="ghost" data-act="connect">Connect</button>'}</span></div>`:drive.err==='expired'?'<div class="warn"><span>Google Drive backup has stopped. Connect it again to carry on.</span><button class="ghost" data-act="connect">Connect again</button></div>':!drive.on&&drive.err!=='setup'&&!window.claude?'<div class="warn"><span>Connect Google Drive once, so a lost phone does not take your records.</span><button class="ghost" data-act="connect">Connect</button></div>':!drive.on&&n>14&&(!S.backup||S.backup<ago(30))?'<div class="warn"><span>No backup in the last 30 days.</span><button class="ghost" data-act="backup">Download backup</button></div>':'';
+  $('view').innerHTML=b?bookView(b):VIEWS[tab]();if(top)scrollTo(0,0)}
+let tt;function toast(m,label,fn){clearTimeout(tt);const t=$('toast');t.replaceChildren(document.createElement('span'));t.firstChild.textContent=m;if(label){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{t.replaceChildren();fn()};t.append(b)}tt=setTimeout(()=>t.replaceChildren(),label?8000:5000)}
+function remove(get,id,msg){const l=get(),i=l?l.findIndex(x=>x.id===id):-1;if(i<0)return;const[x]=l.splice(i,1);S.del[id]=Date.now();save();
+  toast(msg,'Undo',()=>{const l=get();if(!l)return;delete S.del[id];x.u=Date.now()+1;if(!l.some(y=>y.id===id))l.splice(Math.min(i,l.length),0,x);save();render()})}
+
+/* ---------- money form ---------- */
+let ed=null,cat='',picked=false;
+const formT=()=>$('tIn').checked?'in':'out';
+function drawCats(){const c=catsFor(formT());if(cat&&!c.includes(cat))c.push(cat);$('cats').innerHTML=c.map(x=>`<button type="button" class="chip" data-act="pick" data-v="${esc(x)}" aria-pressed="${x===cat}">${esc(x)}</button>`).join('')+'<button type="button" class="chip" data-act="newCat">+ New</button>'}
+function openEntry(e,isNew){ed=isNew?null:e.id;$('entryTitle').textContent=isNew?'Add money':'Edit record';$('tIn').checked=e.t==='in';$('tOut').checked=e.t!=='in';$('amt').value=e.amt?n0(e.amt):'';$('what').value=e.what||'';$('date').value=e.date;cat=e.cat||'';picked=!isNew;$('entryErr').textContent='';$('entryDel').hidden=isNew;drawCats();$('entry').showModal();$(e.amt?'what':'amt').focus()}
+$('entryForm').addEventListener('submit',ev=>{ev.preventDefault();const amt=money($('amt').value),date=$('date').value;
+  if(!amt){$('entryErr').textContent='Enter an amount, like 5,000 or 5k.';$('amt').focus();return}if(!okD(date)){$('entryErr').textContent='Pick a date.';return}
+  const old=S.entries.find(e=>e.id===ed),v={id:ed||uid(),t:formT(),amt,what:$('what').value.trim(),date,u:Date.now()};v.cat=cat||guess(v.what,v.t);
+  if(old){Object.assign(old,v);delete old.demo}else S.entries.push(v);$('entry').close();const ok=save();render();if(ok)toast('Saved')});
+$('what').addEventListener('input',()=>{if(!picked){cat=$('what').value.trim()?guess($('what').value,formT()):'';drawCats()}});
+for(const i of['tIn','tOut'])$(i).addEventListener('change',()=>{picked=false;cat=$('what').value.trim()?guess($('what').value,formT()):'';drawCats()});
+
+/* ---------- book form ---------- */
+let eb=null;const doneBox=()=>{$('doneWrap').hidden=!$('sD').checked};
+function openBook(b){eb=b?.id||null;$('bookTitle').textContent=b?'Edit book':'Add a book';$('bTitle').value=b?.title||'';$('bAuthor').value=b?.author||'';$('sD').checked=b?b.done:true;$('sR').checked=b?!b.done:false;$('bDone').value=b?b.finished:today();$('bookErr').textContent='';$('bookDel').hidden=!b;doneBox();$('book').showModal();$('bTitle').focus()}
+for(const i of['sR','sD'])$(i).addEventListener('change',()=>{doneBox();if($('sD').checked&&!$('bDone').value)$('bDone').value=today()});
+$('bookForm').addEventListener('submit',ev=>{ev.preventDefault();const title=$('bTitle').value.trim();if(!title){$('bookErr').textContent='Enter the title.';$('bTitle').focus();return}
+  const v={title,author:$('bAuthor').value.trim(),done:$('sD').checked,finished:$('sD').checked?$('bDone').value:'',u:Date.now()};let b=S.books.find(x=>x.id===eb);
+  if(b){Object.assign(b,v);delete b.demo}else{b={id:uid(),added:Date.now(),notes:[],...v};S.books.push(b)}
+  $('book').close();save();const h='#book-'+b.id;if(location.hash===h)render();else location.hash=h});
+
+/* ---------- files ---------- */
+async function file(name,text,type){let c=null;try{c=window.claude?.use&&await window.claude.use('downloads')}catch{}
+  if(c){try{await c.save({filename:name,data:new Blob([text],{type})});return true}catch{return false}}
+  if(window.claude){toast("Downloads don't work in this preview. They work on your own site.");return false}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000);return true}
+const cell=s=>{s=String(s);if(/^[=+\-@\t]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+const csv=()=>'\ufeff'+[['Date','Type','What','Category','Amount (NGN)'],...[...S.entries].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(e=>[e.date,e.t==='in'?'Came in':'Spent',e.what,e.cat,e.amt])].map(r=>r.map(cell).join(',')).join('\r\n');
+const txt=()=>S.books.map(b=>`${b.title}${b.author?' by '+b.author:''}\n${b.done?'Read'+(b.finished?' '+b.finished:''):'Reading'}\n\n${b.notes.map(n=>new Date(n.at).toLocaleString('en-GB')+'\n'+n.text).join('\n\n')||'No notes'}`).join('\n\n----------\n\n');
+$('restore').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  try{const raw=JSON.parse(await f.text());if(!raw||!Array.isArray(raw.entries)||!Array.isArray(raw.books))throw 0;const d=clean(raw);let n=0;
+    const now=Date.now(),fresh=x=>{x.u=now;delete S.del[x.id];n++;return x};for(const e of d.entries)if(!S.entries.some(x=>x.id===e.id))S.entries.push(fresh(e));
+    for(const b of d.books){const o=S.books.find(x=>x.id===b.id);if(!o){b.notes.forEach(m=>{delete S.del[m.id]});S.books.push(fresh(b))}else for(const m of b.notes)if(!o.notes.some(x=>x.id===m.id))o.notes.push(fresh(m))}
+    for(const t of['out','in'])S.cats[t]=[...new Set([...S.cats[t],...d.cats[t]])];
+    if(save()){render();toast(n?`Restored ${plural(n,'item')}. Nothing already here was changed.`:'Everything in that backup is already here.')}
+  }catch{toast('That is not a Tally backup file.')}});
+
+/* ---------- Google Drive ---------- */
+const DKEY='tally.drive',FNAME='Tally backup (do not delete).json',API='https://www.googleapis.com/';
+let drive={on:false,last:0,err:''},pass=null,busy=false,again=false,timer=0,working=false;
+try{drive={...drive,...JSON.parse(localStorage.getItem(DKEY)||'{}')}}catch{}
+function setDrive(v){const was=drive.on+drive.err;Object.assign(drive,v);try{localStorage.setItem(DKEY,JSON.stringify(drive))}catch{}
+  const c=$('driveCard');if(c)c.innerHTML=driveCard();if(was!==drive.on+drive.err)calm()}
+function driveCard(){const h='<h2>Google Drive backup</h2>';
+  if(window.claude)return h+'<p>On your own site, you connect Google Drive once and Tally backs up by itself. It cannot connect inside this preview.</p>';
+  if(drive.err==='setup')return h+'<p>Google Drive is not set up on this site yet. The steps are in the README file.</p>';
+  if(!drive.on)return h+`<p>${drive.err==='expired'?'The connection has ended. Connect again to carry on.':'Connect once. After that, every change is saved to your Drive by itself, and a new phone gets everything back when you connect it.'}</p><p class="muted">Tally can only see the one file it creates in your Drive.</p><button class="btn" data-act="connect">${drive.err==='expired'?'Connect again':'Connect Google Drive'}</button>`;
+  const t=drive.last?new Date(drive.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}):'';
+  const msg=working?'Backing up now':drive.err==='offline'?'No internet. It will back up when you are online.':drive.err==='file'?'The backup file in your Drive could not be read, so Tally left it alone. Your records are safe on this device.':drive.err?'Google did not answer. Tally will try again by itself.':'On. Every change is backed up by itself.';
+  return h+`<p>${msg}</p>${t?`<p><b>Last backed up:</b> ${t}</p>`:''}<div class="row"><button class="ghost" data-act="syncNow">Back up now</button><button class="link" data-act="disconnect">Disconnect</button></div>`}
+/* Two devices are joined record by record: the newer edit wins and a delete stays deleted. */
+const newer=(a,b)=>!a?b:!b?a:a.u!==b.u?(a.u>b.u?a:b):JSON.stringify(a)>=JSON.stringify(b)?a:b;
+const join=(a,b,f=newer)=>{const m=new Map(a.map(x=>[x.id,x]));for(const x of b)m.set(x.id,m.has(x.id)?f(m.get(x.id),x):x);return [...m.values()]};
+function merge(a,b){a=clean(a);const del={...a.del};for(const k in b.del)del[k]=Math.max(del[k]||0,b.del[k]);const live=x=>!(del[x.id]>=x.u);
+  const books=join(a.books,b.books,(x,y)=>({...newer({...x,notes:0},{...y,notes:0}),notes:join(x.notes,y.notes)})).map(x=>({...x,notes:x.notes.filter(live).sort((p,q)=>p.at-q.at||(p.id<q.id?-1:1))})).filter(x=>!(del[x.id]>=Math.max(x.u,...x.notes.map(n=>n.u))));
+  return {...a,entries:join(a.entries,b.entries).filter(live),books,del,cats:{out:[...new Set([...a.cats.out,...b.cats.out])],in:[...new Set([...a.cats.in,...b.cats.in])]}}}
+function pack(d){d=clean(d);const o=a=>[...a].sort((x,y)=>x.id<y.id?-1:1);return JSON.stringify({app:'tally',v:1,entries:o(d.entries.filter(e=>!e.demo)),books:o(d.books.filter(b=>!b.demo)).map(b=>({...b,notes:o(b.notes)})),cats:{out:[...d.cats.out].sort(),in:[...d.cats.in].sort()},del:Object.fromEntries(Object.entries(d.del).sort(([x],[y])=>x<y?-1:1))})}
+const typing=()=>mic||document.querySelector('dialog[open],.note textarea')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+let calmT;function calm(){clearTimeout(calmT);if(typing())calmT=setTimeout(calm,2000);else render()} // never redraw under someone's typing
+async function getPass(){if(pass&&pass.till>Date.now())return pass.token;const r=await fetch('/api/token',{method:'POST',headers:{'X-Tally':'1'}});
+  if(r.ok){const j=await r.json();pass={token:j.token,till:Date.now()+(j.ttl-120)*1000};return pass.token}
+  let e='';try{e=(await r.json()).error}catch{}throw Error(e==='none'?(drive.on?'expired':'none'):e==='expired'||e==='setup'?e:r.status===404||r.status===405?'setup':'google')}
+async function gd(path,o={}){const r=await fetch(API+path,{...o,cache:'no-store',headers:{...o.headers,Authorization:'Bearer '+await getPass()}});if(r.status===401)pass=null;if(!r.ok)throw Error('google');return r}
+async function sync(loud){clearTimeout(timer);if(window.claude)return;if(busy){again=true;return}busy=true;let err='';
+  try{await getPass();working=true;setDrive({on:true});
+    const q=encodeURIComponent(`name='${FNAME}' and trashed=false`),{files}=await(await gd(`drive/v3/files?q=${q}&orderBy=createdTime&pageSize=10&fields=files(id)`)).json();
+    const got=[];for(const f of files){let raw;const t=await(await gd(`drive/v3/files/${f.id}?alt=media`)).text();try{raw=JSON.parse(t);if(!Array.isArray(raw.entries)||!Array.isArray(raw.books))throw 0}catch{throw Error('file')}got.push(clean(raw))}
+    const before=pack(S);for(const g of got)S=merge(S,g);const now=pack(S);if(now!==before){store();calm()}
+    if(!got.length){const b='tally'+uid();await gd('upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:FNAME,mimeType:'application/json'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${now}\r\n--${b}--`})}
+    else if(got.length>1||pack(got[0])!==now)await gd(`upload/drive/v3/files/${files[0].id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:now});
+    for(const f of files.slice(1))await gd('drive/v3/files/'+f.id,{method:'DELETE'}); // spare copies, already joined into the first
+    if(pack(S)!==now)again=true;drive.last=Date.now()
+  }catch(e){err=e instanceof TypeError?'offline':['none','expired','setup','file'].includes(e.message)?e.message:'google'}
+  busy=working=false;
+  if(err==='none')setDrive({on:false,err:''});else if(err==='expired'||err==='setup')setDrive({on:false,err});else setDrive({err});
+  if(loud)toast(err?'Not backed up yet. Your records are safe on this device.':'Backed up to Google Drive');
+  if(again&&!err){again=false;soon()}else{again=false;if(err==='google')timer=setTimeout(sync,60000)}}
+function soon(){if(drive.on&&!window.claude){clearTimeout(timer);timer=setTimeout(sync,2500)}}
+document.addEventListener('visibilitychange',()=>{if(drive.on&&(document.hidden||Date.now()-drive.last>30000))sync()});
+addEventListener('online',()=>{if(drive.on)sync()});
+
+/* ---------- taps ---------- */
+const ACT={
+close:b=>b.closest('dialog').close(),
+new:()=>openEntry({date:today()},true),
+edit:b=>{const e=S.entries.find(x=>x.id===b.dataset.id);if(e)openEntry(e)},
+delEntry(){$('entry').close();remove(()=>S.entries,ed,'Record deleted');render()},
+pick(b){cat=b.dataset.v;picked=true;drawCats()},
+newCat(b){const i=document.createElement('input');i.placeholder='Name, then Enter';i.maxLength=40;i.setAttribute('aria-label','New category name');i.style.width='190px';b.replaceWith(i);i.focus();
+  let ok=false;const add=()=>{if(ok)return;ok=true;const v=cap(i.value.trim());if(v){const t=formT();if(!catsFor(t).includes(v)){S.cats[t].push(v);save()}cat=v;picked=true}drawCats()};i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}});i.addEventListener('blur',add)},
+per(b){per=b.dataset.v;if(per==='month'&&ym>today().slice(0,7))ym=today().slice(0,7);render()},
+step(b){ym=shift(ym,b.dataset.v*(per==='year'?12:1));render()},
+month(b){per='month';ym=b.dataset.v;render()},
+cat(b){fil={q:'',t:'out',cat:b.dataset.v,n:60};location.hash='money'},
+find(b){fil={q:b.dataset.v,t:'out',cat:'',n:60};location.hash='money'},
+ft(b){fil.t=b.dataset.v;render()},
+older(){fil.n+=100;$('mlist').innerHTML=moneyList()},
+micq:b=>listen(b,$('q'),false),micn:b=>listen(b,$('note'),true),
+newBook:()=>openBook(),editBook:b=>openBook(S.books.find(x=>x.id===b.dataset.id)),
+delBook(){$('book').close();remove(()=>S.books,eb,'Book and its notes deleted');location.hash='books';render()},
+delNote(b){const k=curBook().id;remove(()=>S.books.find(x=>x.id===k)?.notes,b.dataset.id,'Note deleted');render()},
+editNote(b){const k=curBook(),n=k.notes.find(x=>x.id===b.dataset.id),c=$('n-'+n.id);c.innerHTML='<textarea aria-label="Edit note"></textarea><div class="row"><button class="btn" type="button">Save</button><button class="ghost" type="button">Cancel</button></div>';
+  const[x]=c.getElementsByTagName('textarea'),[s,q]=c.getElementsByTagName('button');x.value=n.text;x.focus();q.onclick=()=>render();s.onclick=()=>{const v=x.value.trim();const nk=S.books.find(y=>y.id===k.id),nn=nk?.notes.find(y=>y.id===n.id);if(v&&nn){nn.text=v;nn.u=Date.now();delete nk.demo;save();c.replaceChildren();render()}}},
+csv:async()=>{if(!S.entries.length)return toast('No money records yet.');await file('tally-money-'+today()+'.csv',csv(),'text/csv')},
+txt:async()=>{if(!S.books.length)return toast('No books yet.');await file('tally-book-notes-'+today()+'.txt',txt(),'text/plain')},
+backup:async()=>{if(await file('tally-backup-'+today()+'.json',JSON.stringify(S),'application/json')){S.backup=today();save();render()}},
+restore:()=>$('restore').click(),
+wipe(){toast(drive.on?'Delete every record here and in your Drive backup?':'Delete every record and note?','Yes, delete',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books])del[x.id]=t;S=clean({theme:old.theme,del});save();render();
+  toast('Everything deleted','Undo',()=>{const u=Date.now()+1;for(const x of[...old.entries,...old.books])x.u=u;S={...old,del:Object.fromEntries(Object.entries(old.del))};save();render()})})},
+connect(){location.href='/api/connect'},
+syncNow(){sync(true)},
+async disconnect(){try{const r=await fetch('/api/disconnect',{method:'POST',headers:{'X-Tally':'1'}});if(!r.ok)throw 0;pass=null;setDrive({on:false,last:0,err:''});toast('Google Drive disconnected. Your backup file is still in your Drive.')}catch{toast('Could not disconnect. Check your internet and try again.')}},
+demo(){addDemo();save();render(true)},
+undemo(){S.entries=S.entries.filter(e=>!e.demo);S.books=S.books.filter(b=>!b.demo);save();render(true)}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ACT[b.dataset.act]?.(b)});
+document.addEventListener('submit',e=>{
+  if(e.target.id==='quick'){e.preventDefault();stopMic();const v=$('q').value.trim(),p=parse(v);
+    if(!p.amt||!p.what)return openEntry({...p,cat:p.what?guess(p.what,p.t):''},true);
+    const x={id:uid(),...p,cat:guess(p.what,p.t),u:Date.now()};S.entries.push(x);const ok=save();per='month';ym=x.date.slice(0,7);render();$('q').focus();if(ok)toast(`${x.what}, ${naira(x.amt)} ${x.t==='in'?'came in':'spent'}, under ${x.cat}`,'Change',()=>openEntry(x))}
+  if(e.target.id==='noteForm'){e.preventDefault();stopMic();const k=curBook(),box=$('note'),v=box.value.trim();if(!v)return box.focus();
+    k.notes.push({id:uid(),text:v,at:Date.now(),u:Date.now(),how:box.dataset.voice?'voice':'typed'});delete k.demo;if(save()){try{localStorage.removeItem(DRAFT+k.id)}catch{}render();toast('Note saved')}}});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='mq'){fil.q=t.value;fil.n=60;$('mlist').innerHTML=moneyList()}
+  if(t.id==='fc'){fil.cat=t.value;$('mlist').innerHTML=moneyList()}
+  if(t.id==='bq'){bq=t.value;$('blist').innerHTML=bookList()}
+  if(t.id==='note'){const k=curBook();try{t.value?localStorage.setItem(DRAFT+k.id,t.value):localStorage.removeItem(DRAFT+k.id)}catch{}}});
+$('theme').innerHTML=ico.theme;$('theme').onclick=()=>{S.theme=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=S.theme;save()};
+addEventListener('hashchange',()=>render(true));
+addEventListener('storage',e=>{if(e.key===KEY&&!document.querySelector('dialog[open]')&&!$('note')?.value){load();render()}});
+
+/* ---------- examples ---------- */
+function addDemo(){const add=(d,what,amt,cat,t='out')=>S.entries.push({id:uid(),t,amt,what,cat,date:ago(d),demo:1});
+  for(let d=1;d<150;d+=9)add(d,'Fuel',14000+(d%4)*1500,'Fuel and power');
+  for(let d=0;d<150;d+=5)add(d,'Bolt',2800+(d%7)*450,'Transport');
+  for(let d=2;d<150;d+=7)add(d,'Lunch',3500+(d%5)*400,'Food');
+  for(let d=4;d<150;d+=15)add(d,'Market',28000+(d%6)*2500,'Food');
+  for(let d=6;d<150;d+=28){add(d,'MTN data',10000,'Data and airtime');add(d+2,'Mum',25000,'Family and giving')}
+  for(let d=3;d<150;d+=30){add(d,'Salary',280000,'Salary','in');add(d+9,'Client video',90000,'Client work','in')}
+  add(12,'Outliers paperback',9500,'Books and learning');add(20,'Haircut',4000,'Clothes and care');add(16,'Cinema',8500,'Fun');
+  const day=864e5;S.books.push({id:uid(),title:'Outliers',author:'Malcolm Gladwell',done:true,finished:ago(10),added:Date.now()-10*day,demo:1,notes:[
+    {id:uid(),how:'voice',at:Date.now()-10*day,text:'What stayed with me is that success is not only about talent. When you were born, who your people are and the chances that opened for you all matter. The hockey players born early in the year is the example I will not forget.'},
+    {id:uid(),how:'typed',at:Date.now()-9*day,text:'Question for myself: which chances do I have now that I am not using? The practice part only works if somebody gives you room to practise.'}]},
+   {id:uid(),title:'Atomic Habits',author:'James Clear',done:false,finished:'',added:Date.now()-3*day,demo:1,notes:[{id:uid(),how:'voice',at:Date.now()-2*day,text:'Make the thing easy to start. That is why I want to log money in one line, not in a long form.'}]})}
+
+const had=load();if(!had&&window.claude)addDemo();
+const res=new URLSearchParams(location.search).get('drive');
+if(res){history.replaceState(null,'',location.pathname+location.hash);if(res==='ok')drive={on:true,last:0,err:''}}
+render();
+if(res)toast({ok:'Google Drive connected',cancelled:'Google Drive was not connected.',noaccess:'Tick the Google Drive box on the Google page, then try again.',setup:'Google Drive is not set up on this site yet.'}[res]||'Could not connect to Google. Try again.');
+sync(); // also brings records back if the browser cleared them but the connection is still there
+navigator.storage?.persist?.().catch(()=>{});
+if('serviceWorker'in navigator&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});

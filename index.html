@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en-NG" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Tally</title>
+<meta name="claude:search" content="A personal money and reading log. Type or say what you spent or received, see totals, where the money goes and what keeps repeating, and keep spoken or typed notes on books. Dark sporty look with lime buttons and a receipt style summary. Also called an expense tracker, budget app or reading journal.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Track your money and keep your book notes. Backs up to your own Google Drive.">
+<meta name="theme-color" content="#0E0F13">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="#home" aria-label="Tally home">tally<b>.</b></a>
+  <nav id="nav" aria-label="Main"></nav>
+  <button class="icon" id="theme" type="button" aria-label="Switch between dark and white"></button>
+</div></header>
+<div class="wrap" id="banner"></div>
+<main class="wrap" id="view" tabindex="-1"></main>
+
+<dialog id="entry" aria-labelledby="entryTitle"><form id="entryForm" novalidate>
+  <div class="dhead"><h2 id="entryTitle">Add money</h2><button type="button" class="icon" data-act="close" aria-label="Close">✕</button></div>
+  <div class="seg" role="radiogroup" aria-label="Type">
+    <label><input type="radio" name="t" value="out" id="tOut"><span>Spent</span></label>
+    <label><input type="radio" name="t" value="in" id="tIn"><span>Came in</span></label>
+  </div>
+  <label class="f">Amount in naira<input id="amt" inputmode="decimal" autocomplete="off" placeholder="5,000"></label>
+  <label class="f">What was it?<input id="what" autocomplete="off" maxlength="120" placeholder="Fuel"></label>
+  <fieldset><legend>Category</legend><div class="chips" id="cats"></div></fieldset>
+  <label class="f">Date<input id="date" type="date"></label>
+  <p class="err" id="entryErr" role="alert"></p>
+  <div class="row"><button class="btn" type="submit">Save</button><button class="ghost" type="button" id="entryDel" data-act="delEntry">Delete</button></div>
+</form></dialog>
+
+<dialog id="book" aria-labelledby="bookTitle"><form id="bookForm" novalidate>
+  <div class="dhead"><h2 id="bookTitle">Add a book</h2><button type="button" class="icon" data-act="close" aria-label="Close">✕</button></div>
+  <label class="f">Title<input id="bTitle" autocomplete="off" maxlength="160" placeholder="Outliers"></label>
+  <label class="f">Author<input id="bAuthor" autocomplete="off" maxlength="120" placeholder="Malcolm Gladwell"></label>
+  <div class="seg" role="radiogroup" aria-label="Status">
+    <label><input type="radio" name="s" value="reading" id="sR"><span>Reading</span></label>
+    <label><input type="radio" name="s" value="done" id="sD"><span>I have read it</span></label>
+  </div>
+  <label class="f" id="doneWrap">Date finished<input id="bDone" type="date"></label>
+  <p class="err" id="bookErr" role="alert"></p>
+  <div class="row"><button class="btn" type="submit">Save</button><button class="ghost" type="button" id="bookDel" data-act="delBook">Delete</button></div>
+</form></dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="restore" accept=".json,application/json" hidden>
+<script src="app.js"></script>
+</body>
+</html>
