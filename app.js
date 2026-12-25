@@ -159,8 +159,37 @@ function climb(){const p=shift(ym,-1),cur=ym===today().slice(0,7),end=cur?+today
 const welcome=()=>`<section class="hello"><svg class="art" viewBox="0 0 320 150" aria-hidden="true"><path d="M40 88v44M100 60v72M160 76v56M220 30v102" stroke-width="20"/><path class="x" d="M14 122 290 52" stroke-width="16"/></svg>
   <h1>Your day, written down.</h1><p>What you spent, what your books left with you, and a journal only you can open. All on one page.</p></section>
   <div class="row"><button class="btn" data-act="add">Start writing</button><button class="ghost" data-act="demo">See it with examples</button></div>
-  <ul class="how"><li>${pic('Fuel and power')}<span><b>Say it or type it</b>"Fuel 15k" is enough. Akosile works out the rest.</span></li><li><span class="ci kb">${ico.books}</span><span><b>Keep what you read</b>Finish a book, then talk about it. Your words are saved under it.</span></li><li><span class="ci kj">${I(DRAW.lock)}</span><span><b>It stays yours</b>No sign-up. Your records live on your phone and in your own Google Drive.</span></li></ul>
+  ${seen()?'<button class="link" data-act="introAgain">See the introduction again</button>':`<ul class="how"><li>${pic('Fuel and power')}<span><b>Say it or type it</b>"Fuel 15k" is enough. Akosile works out the rest.</span></li><li><span class="ci kb">${ico.books}</span><span><b>Keep what you read</b>Finish a book, then talk about it. Your words are saved under it.</span></li><li><span class="ci kj">${I(DRAW.lock)}</span><span><b>It stays yours</b>No sign-up. Your records live on your phone and in your own Google Drive.</span></li></ul>`}
   ${window.claude||drive.on||drive.err==='setup'?'':'<button class="link" data-act="connect">I have used Akosile before</button>'}`;
+/* ---------- first visit: five short screens, counted with the tally mark ---------- */
+const INTRO='tally.intro',IOS=/iP(hone|ad|od)/.test(navigator.userAgent)&&!navigator.standalone;let step=0;
+const seen=()=>{try{return !!localStorage.getItem(INTRO)}catch{return true}};
+const looks=()=>`<div class="looks">${LOOKS.map(([k,l,d])=>`<button type="button" data-act="look" data-v="${k}" data-look="${k}" aria-pressed="${(S.look||'quiet')===k}"><span aria-hidden="true"><i></i><u></u><u></u></span><b>${l}</b><small>${d}</small></button>`).join('')}</div>`;
+const TRY=['Fuel 15k','Lunch 3500','Received 80k from client'];
+const tried=t=>{const p=parse(t),c=guess(p.what,p.t);return `<div class="ev">${pic(c,p.t)}<span class="tx"><b>${esc(p.what)}</b><small>${esc(c)}</small></span><span class="fig ${p.t==='in'?'green':''}">${p.t==='in'?'+':''}${naira(p.amt)}</span></div>`};
+const canDrive=()=>!window.claude&&!drive.on&&drive.err!=='setup';
+const SLIDES=[
+  ()=>`<div class="demo"><div class="chips">${TRY.map((t,i)=>`<button type="button" class="chip" data-act="tryIt" data-v="${t}" aria-pressed="${!i}">${t}</button>`).join('')}</div><div id="tryOut" aria-live="polite">${tried(TRY[0])}</div></div>
+    <h2 tabindex="-1">Write money the way you talk</h2><p>Tap one above to see it. You type or say one line, and Akosile works out the amount and where it belongs.</p><p>At the end of the month, you see what is taking the most.</p>`,
+  ()=>`<div class="demo"><div class="shelf" aria-hidden="true">${[['s1',146,'Things Fall Apart'],['s2',155,'Purple Hibiscus'],['s3',128,'Atomic Habits'],['s4',137,'Rich Dad Poor Dad'],['five',150,'Outliers']].map(([c,h,t])=>`<a class="${c}" style="height:${h}px"><span>${t}</span></a>`).join('')}</div></div>
+    <h2 tabindex="-1">Keep what a book left with you</h2><p>When you finish a book, open it here, tap Speak and talk. Your words are written under that book.</p><p>If you discussed the book with an AI, paste the chat there too, so it does not get lost.</p>`,
+  ()=>`<div class="demo"><div class="ev"><span class="ci kj">${I(DRAW.lock)}</span><span class="tx"><b>Journal</b><small>Locked</small></span></div><div class="lines" aria-hidden="true"><i></i><i></i><i></i></div></div>
+    <h2 tabindex="-1">A journal only you can open</h2><p>You choose a password the first time you open it. Somebody holding your phone cannot read it without that password.</p><p>If you forget it, your Google account can reset it after 24 hours, as long as Google Drive is connected.</p>`,
+  ()=>`<h2 tabindex="-1">Make it yours</h2><label class="f">What should it call you?<input id="iname" maxlength="40" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your name"></label>
+    <p class="f">How should it look?</p>${looks()}<p class="muted">You can change both later. Tap the three lines at the top.</p>`,
+  ()=>drive.on?`<h2 tabindex="-1">You are set</h2><p>Google Drive is connected, so every change is backed up by itself.</p>`:`<h2 tabindex="-1">Keep it safe if your phone is lost</h2>${canDrive()?`<p>Connect your own Google Drive once. After that, Akosile backs up by itself, and a new phone gets everything back.</p>
+    <ol class="how"><li><span class="ci">1</span><span><b>Google opens</b>Choose your own Google account.</span></li><li><span class="ci">2</span><span><b>Allow Google Drive</b>If you see a box for Google Drive, tick it. Akosile can only open the backup file it made, not your other files.</span></li><li><span class="ci">3</span><span><b>You come back here</b>If you used Akosile before, your records return.</span></li></ol>${IOS?'<p class="muted">On iPhone, first tap Share, then "Add to Home Screen". Open Akosile from there before you connect.</p>':''}`:`<p>${window.claude?'On your own site, this is where you connect your Google Drive. It cannot connect inside this preview.':'Google Drive is not set up on this site yet. You can download your own copy from More.'}</p>`}`];
+function introAt(n,focus){step=Math.max(0,Math.min(SLIDES.length-1,n));const last=step===SLIDES.length-1,el=[...$('slides').children];
+  el.forEach((s,i)=>s.inert=i!==step);[...$('steps').children].forEach((p,i)=>p.classList.toggle('done',i<=step));$('steps').setAttribute('aria-label',`Screen ${step+1} of ${SLIDES.length}`);$('iSkip').hidden=last;
+  $('ifoot').innerHTML=(step?'<button type="button" class="ghost" data-act="introBack">Back</button>':canDrive()?'<button type="button" class="link" data-act="introGo" data-v="4">I have used it before</button>':'')+(last?canDrive()?'<button type="button" class="ghost" data-act="introEnd">Later</button><button type="button" class="btn" data-act="connect">Connect Drive</button>':'<button type="button" class="btn" data-act="introEnd">Start</button>':'<button type="button" class="btn" data-act="introNext">Next</button>');
+  if(focus){const s=$('slides');s.scrollTo({left:step*s.clientWidth,behavior:'instant'});el.forEach((x,i)=>x.classList.toggle('in',i===step));el[step].querySelector('h2').focus({preventScroll:true})}}
+function intro(){$('slides').innerHTML=SLIDES.map(f=>`<section><div>${f()}</div></section>`).join('');if(!$('intro').open)$('intro').showModal();$('slides').scrollLeft=0;introAt(0);$('slides').querySelector('h2').focus({preventScroll:true})}
+const introDone=()=>{try{localStorage.setItem(INTRO,'1')}catch{}};
+let sw;$('slides').addEventListener('scroll',()=>{clearTimeout(sw);sw=setTimeout(()=>{const s=$('slides'),n=Math.round(s.scrollLeft/s.clientWidth);if(n!==step)introAt(n)},120)});
+addEventListener('resize',()=>{if($('intro').open)$('slides').scrollLeft=step*$('slides').clientWidth});
+$('intro').addEventListener('cancel',e=>{if(step){e.preventDefault();introAt(step-1,true)}});
+$('intro').addEventListener('close',()=>{introDone();render(true)});
+
 /* Books on a shelf, counted like a tally: four stand, the fifth leans */
 const shelf=()=>{const h=b=>[...b.id].reduce((n,c)=>n+c.charCodeAt(0),0),l=[...S.books].sort((a,b)=>b.done-a.done||(a.finished||'').localeCompare(b.finished||'')||a.added-b.added);let n=0;
   return `<div class="shelf" tabindex="0" role="group" aria-label="Your shelf">${l.map(b=>{if(b.done)n++;const five=b.done&&n%5===0;return `<a href="#book-${esc(b.id)}" class="${b.done?five?'five':'s'+n%5:'open'}" style="height:${128+h(b)%5*9}px"><span>${esc(b.title)}</span></a>`}).join('')}</div>`};
@@ -197,9 +226,9 @@ books(){return `<div class="row between"><h1>Books</h1><button class="btn" data-
   ${S.books.length?`<input id="bq" type="search" aria-label="Search books and notes" placeholder="Search every book and note" value="${esc(bq)}">`:''}<div id="blist" class="books">${bookList()}</div>`},
 journal(){return journalView()},
 more(){return `<div><h1>Yours to keep</h1><p style="margin-top:8px">Akosile, from the Yoruba <span style="font-family:system-ui,sans-serif">àkọsílẹ̀</span>: what has been written down.</p></div><div class="cols">
-  <section class="card"><h2>How it looks</h2><div class="looks">${LOOKS.map(([k,l,d])=>`<button data-act="look" data-v="${k}" data-look="${k}" aria-pressed="${(S.look||'quiet')===k}"><span aria-hidden="true"><i></i><u></u><u></u></span><b>${l}</b><small>${d}</small></button>`).join('')}</div><label class="sw">Night when my phone goes dark<input type="checkbox" data-act="auto" ${S.auto?'checked':''}></label><label class="f">What should it call you?<input id="name" maxlength="40" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your name"></label></section>
+  <section class="card"><h2>How it looks</h2>${looks()}<label class="sw">Night when my phone goes dark<input type="checkbox" data-act="auto" ${S.auto?'checked':''}></label><label class="f">What should it call you?<input id="name" maxlength="40" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your name"></label></section>
   <section class="card" id="driveCard">${driveCard()}</section>
-  <section class="card"><h2>What you want to use</h2>${[['books','Books'],['journal','Journal']].map(([k,l])=>`<label class="sw">${l}<input type="checkbox" data-act="show" data-v="${k}" ${S.hide.includes(k)?'':'checked'}></label>`).join('')}<p class="muted">Switching one off only hides it. Nothing is deleted.</p></section></div><div class="cols">
+  <section class="card"><h2>What you want to use</h2>${[['books','Books'],['journal','Journal']].map(([k,l])=>`<label class="sw">${l}<input type="checkbox" data-act="show" data-v="${k}" ${S.hide.includes(k)?'':'checked'}></label>`).join('')}<p class="muted">Switching one off only hides it. Nothing is deleted.</p><button class="link" data-act="introAgain">See the introduction again</button></section></div><div class="cols">
   <details class="card" id="d-words-it-gets-wrong"><summary>Words it gets wrong${ico.r}</summary><div class="in"><p class="muted">Teach it names and words it keeps missing when you speak. Leave the first box empty to just give it a name to know.</p>
     ${S.words.length?`<ul>${S.words.map(w=>`<li class="item"><span class="swap">${w.hear?esc(w.hear)+' '+ico.r:''}<b>${esc(w.say)}</b></span><button class="link" data-act="delWord" data-id="${esc(w.id)}">Remove</button></li>`).join('')}</ul>`:''}
     <form id="wordForm" class="pair"><label class="f">It writes<input id="wHear" maxlength="60" autocomplete="off" placeholder="glad well"></label><label class="f">It should be<input id="wSay" maxlength="60" autocomplete="off" placeholder="Gladwell"></label><button class="ghost">Teach it</button></form></div></details>
@@ -353,8 +382,10 @@ add(){stopMic();const f=group(S.entries.filter(e=>e.t==='out'&&e.date>ago(60)&&e
   $('often').innerHTML=f.map(e=>`<button class="chip" data-act="fillq" data-v="${esc(e.what)} ${e.amt}">${esc(e.what)} ${short(e.amt)}</button>`).join('');
   $('ways').innerHTML=`<button data-act="new">${ico.money}Fill in the details</button>${S.hide.includes('books')?'':`<button data-act="newBook">${ico.books}Add a book</button>`}${S.hide.includes('journal')?'':`<button data-act="goJournal">${ico.journal}Write in my journal</button>`}`;$('add').showModal();$('q').focus()},
 fillq(b){$('q').value=b.dataset.v;$('q').focus()},goJournal(){$('add').close();location.hash='journal'},
-look(b){S.look=b.dataset.v;if(S.look!=='night'&&S.auto&&DARK.matches){S.auto=false;toast('Night when my phone goes dark is now off, so you can see it.')}save();render()},auto(){S.auto=!S.auto;save();render()},
-connect(){location.href='/api/connect'},
+look(b){S.look=b.dataset.v;if(S.look!=='night'&&S.auto&&DARK.matches){S.auto=false;toast('Night when my phone goes dark is now off, so you can see it.')}save();render();for(const x of $('intro').querySelectorAll('[data-act=look]'))x.setAttribute('aria-pressed',x.dataset.v===S.look)},auto(){S.auto=!S.auto;save();render()},
+tryIt(b){for(const x of b.parentNode.children)x.setAttribute('aria-pressed',x===b);$('tryOut').innerHTML=tried(b.dataset.v)},
+introNext(){introAt(step+1,true)},introBack(){introAt(step-1,true)},introGo(b){introAt(+b.dataset.v,true)},introEnd(){$('intro').close()},introAgain:()=>intro(),
+connect(){introDone();location.href='/api/connect'},
 keepWord(b){const w=learn.splice(+b.dataset.v,1)[0];if(w){S.words.push({id:uid(),...w,u:Date.now()});if(save())toast(`Next time it will write ${w.say}`)}render()},
 skipWord(b){learn.splice(+b.dataset.v,1);render()},
 delWord(b){remove(()=>S.words,b.dataset.id,'Word removed');render()},
@@ -373,7 +404,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='noteForm'){e.preventDefault();stopMic();const k=curBook(),box=$('note'),v=box.value.trim();if(!v)return box.focus();
     learn=box.dataset.raw?changes(box.dataset.raw,v):[];k.notes.push({id:uid(),text:v,at:Date.now(),u:Date.now(),how:box.dataset.voice?'voice':'typed'});delete k.demo;if(save()){try{localStorage.removeItem(DRAFT+k.id)}catch{}render();if(!learn.length)toast('Note saved')}}});
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='name'){S.name=t.value.trim().slice(0,40);save()}
+  if(t.id==='name'||t.id==='iname'){S.name=t.value.trim().slice(0,40);save()}
   if(t.id==='mq'){fil.q=t.value;fil.n=40;$('mlist').innerHTML=moneyList()}
   if(t.id==='fc'){fil.cat=t.value;$('mlist').innerHTML=moneyList()}
   if(t.id==='bq'){bq=t.value;$('blist').innerHTML=bookList()}
@@ -396,11 +427,12 @@ function addDemo(){const add=(d,what,amt,cat,t='out')=>{const w=new Date();w.set
     {id:uid(),how:'typed',at:Date.now()-60000,text:'Question for myself: which chances do I have now that I am not using? The practice part only works if somebody gives you room to practise.'}]},
    {id:uid(),title:'Atomic Habits',author:'James Clear',done:false,finished:'',added:Date.now()-3*day,demo:1,notes:[{id:uid(),how:'voice',at:Date.now()-2*day,text:'Make the thing easy to start. That is why I want to log money in one line, not in a long form.'}]})}
 
-const had=load();if(!had&&window.claude)addDemo();
+const had=load(),none=()=>!S.entries.length&&!S.books.length&&!S.vaults.length;const newHere=!seen()&&none();if(!had&&window.claude)addDemo();
 const res=new URLSearchParams(location.search).get('drive');
-if(res){history.replaceState(null,'',location.pathname+location.hash);if(res==='ok')drive={on:true,last:0,err:''}}
+if(res){history.replaceState(null,'',location.pathname+location.hash);if(res==='ok'){drive={on:true,last:0,err:''};if(none())history.replaceState(null,'',location.pathname+'#home')}}
 render();
 if(res)toast({ok:'Google Drive connected',cancelled:'Google Drive was not connected.',noaccess:'Tick the Google Drive box on the Google page, then try again.',setup:'Google Drive is not set up on this site yet.'}[res]||'Could not connect to Google. Try again.');
-sync(); // also brings records back if the browser cleared them but the connection is still there
+if(newHere&&!res&&!drive.on)intro();
+sync().then(()=>{if(newHere&&$('intro').open&&!none()&&!window.claude)$('intro').close()}); // also brings records back if the browser cleared them but the connection is still there
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -57,6 +57,12 @@
   <div class="row"><button class="btn" type="submit">Save</button><button class="ghost" type="button" id="bookDel" data-act="delBook">Delete</button></div>
 </form></dialog>
 
+<dialog id="intro" aria-label="Welcome to Akosile">
+  <div class="ihead"><svg id="steps" viewBox="0 0 34 30" role="img" style="stroke-width:3.6"><path d="M6 13v13"/><path d="M13 8v18"/><path d="M20 11v15"/><path d="M27 4v22"/><path class="x" d="M2 24 32 11"/></svg><button type="button" class="link" data-act="introEnd" id="iSkip">Skip</button></div>
+  <div id="slides"></div>
+  <div class="ifoot" id="ifoot"></div>
+</dialog>
+
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="restore" accept=".json,application/json" hidden>
 <script src="journal.js"></script>
