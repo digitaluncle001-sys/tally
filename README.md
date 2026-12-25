@@ -38,8 +38,10 @@ The setup above is done once, by the owner. Everyone else opens the link, taps C
 - If `GOOGLE_CLIENT_SECRET` changes, everyone connects again. No records are lost.
 
 ## Files
+- To switch a whole section on or off for a person, see `hide` in `app.js`
 - `app.js`: everything the app does. New sections go in `TABS` and `VIEWS`
 - `style.css`, `index.html`, `privacy.html`: look and pages
+- `journal.js`: the private journal. Entries are encrypted in the browser (AES-GCM, key locked with PBKDF2)
 - `api/`: Google sign-in
 - `archivo*.woff2`: the Archivo font, under the licence in `archivo-LICENSE.txt`
 - `sw.js`: opens the app without internet
