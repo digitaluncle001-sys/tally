@@ -1,5 +1,5 @@
-// Lets Mokaa open without internet. Fresh files are always tried first, so updates show straight away.
-const C='mokaa-1',CORE=['./','style.css','app.js','manifest.webmanifest','icon-192.png','archivo.woff2','archivo-ext.woff2'];
+// Lets Akosile open without internet. Fresh files are always tried first, so updates show straight away.
+const C='akosile-1',CORE=['./','style.css','app.js','manifest.webmanifest','icon-192.png','archivo.woff2','archivo-ext.woff2'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;
