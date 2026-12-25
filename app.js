@@ -1,6 +1,7 @@
 'use strict';
-/* Tally. Records are saved in this browser first, then backed up to the person's own Google Drive once connected.
+/* Mokaa. Records are saved in this browser first, then backed up to the person's own Google Drive once connected.
    To add a new section later: add it to TABS and write a function for it in VIEWS. */
+// These two keep the app's first name on purpose. Changing them would hide records people already saved.
 const KEY='tally.v1', DRAFT='tally.draft.';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -120,12 +121,12 @@ money(){return `<div class="row between"><h1>Money</h1><button class="btn" data-
 books(){return `<div class="row between"><h1>Books</h1><button class="btn" data-act="newBook">Add a book</button></div>
   ${(y=>{const n=S.books.filter(b=>b.done&&(b.finished||'').startsWith(y)).length;return n?`<div class="row">${marks(n)}<b>${plural(n,'book')} read in ${y}</b></div>`:''})(today().slice(0,4))}
   ${S.books.length?`<input id="bq" type="search" aria-label="Search books and notes" placeholder="Search every book and note" value="${esc(bq)}">`:''}<div id="blist" class="books">${bookList()}</div>`},
-more(){return `<h1>Yours to keep</h1><div class="cols">
+more(){return `<div><h1>Yours to keep</h1><p style="margin-top:8px">Mokaa is from the Yoruba "mo kà á": I counted it, I read it.</p></div><div class="cols">
   <section class="card" id="driveCard">${driveCard()}</section>
   <section class="card"><h2>Take it out</h2><p class="muted">The money file opens in Excel or Google Sheets.</p><button class="ghost" data-act="csv">Download money (CSV)</button><button class="ghost" data-act="txt">Download book notes (text)</button></section>
   <section class="card"><h2>Your own copy</h2><p class="muted">A file you keep yourself. You do not need this once Google Drive is connected.</p><p><b>Last downloaded:</b> ${S.backup?day(S.backup):'never'}</p><button class="ghost" data-act="backup">Download backup</button><button class="ghost" data-act="restore">Restore from a backup</button></section>
   <section class="card"><h2>Put it on your home screen</h2><p>Android: open the browser menu, then "Add to Home screen". iPhone: tap Share, then "Add to Home Screen". On iPhone, do this first, then connect Google Drive from the home screen app.</p></section>
-  <section class="card"><h2>Privacy</h2><p>Your records stay between this device and your own Google Drive. Anyone you share the link with starts with their own empty Tally. When you tap the mic, your phone's browser may send the sound to Google or Apple to turn it into words. Tally keeps the words, not the sound.</p><a class="link" href="privacy.html">Read the privacy page</a></section>
+  <section class="card"><h2>Privacy</h2><p>Your records stay between this device and your own Google Drive. Anyone you share the link with starts with their own empty Mokaa. When you tap the mic, your phone's browser may send the sound to Google or Apple to turn it into words. Mokaa keeps the words, not the sound.</p><a class="link" href="privacy.html">Read the privacy page</a></section>
   <section class="card"><h2>Start over</h2><p class="muted">This removes everything on this device${drive.on?' and in your Drive backup':''}.</p><button class="ghost red" data-act="wipe">Delete everything</button></section></div>`}};
 function moneyList(){const q=fil.q.toLowerCase();const a=S.entries.filter(e=>(!fil.t||e.t===fil.t)&&(!fil.cat||e.cat===fil.cat)&&(!q||(e.what+' '+e.cat).toLowerCase().includes(q))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.id<b.id?1:-1);
   if(!a.length)return `<div class="empty"><h2>${S.entries.length?'No match':'Nothing here yet'}</h2><p>${S.entries.length?'Try another word or category.':'Add the last thing you paid for.'}</p></div>`;
@@ -186,20 +187,20 @@ $('restore').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.
     for(const b of d.books){const o=S.books.find(x=>x.id===b.id);if(!o){b.notes.forEach(m=>{delete S.del[m.id]});S.books.push(fresh(b))}else for(const m of b.notes)if(!o.notes.some(x=>x.id===m.id))o.notes.push(fresh(m))}
     for(const t of['out','in'])S.cats[t]=[...new Set([...S.cats[t],...d.cats[t]])];
     if(save()){render();toast(n?`Restored ${plural(n,'item')}. Nothing already here was changed.`:'Everything in that backup is already here.')}
-  }catch{toast('That is not a Tally backup file.')}});
+  }catch{toast('That is not a Mokaa backup file.')}});
 
 /* ---------- Google Drive ---------- */
-const DKEY='tally.drive',FNAME='Tally backup (do not delete).json',API='https://www.googleapis.com/';
+const DKEY='tally.drive',FNAME='Mokaa backup (do not delete).json',API='https://www.googleapis.com/';
 let drive={on:false,last:0,err:''},pass=null,busy=false,again=false,timer=0,working=false;
 try{drive={...drive,...JSON.parse(localStorage.getItem(DKEY)||'{}')}}catch{}
 function setDrive(v){const was=drive.on+drive.err;Object.assign(drive,v);try{localStorage.setItem(DKEY,JSON.stringify(drive))}catch{}
   const c=$('driveCard');if(c)c.innerHTML=driveCard();if(was!==drive.on+drive.err)calm()}
 function driveCard(){const h='<h2>Google Drive backup</h2>';
-  if(window.claude)return h+'<p>On your own site, you connect Google Drive once and Tally backs up by itself. It cannot connect inside this preview.</p>';
+  if(window.claude)return h+'<p>On your own site, you connect Google Drive once and Mokaa backs up by itself. It cannot connect inside this preview.</p>';
   if(drive.err==='setup')return h+'<p>Google Drive is not set up on this site yet. The steps are in the README file.</p>';
-  if(!drive.on)return h+`<p>${drive.err==='expired'?'The connection has ended. Connect again to carry on.':'Connect once. After that, every change is saved to your Drive by itself, and a new phone gets everything back when you connect it.'}</p><p class="muted">Tally can only see the one file it creates in your Drive.</p><button class="btn" data-act="connect">${drive.err==='expired'?'Connect again':'Connect Google Drive'}</button>`;
+  if(!drive.on)return h+`<p>${drive.err==='expired'?'The connection has ended. Connect again to carry on.':'Connect once. After that, every change is saved to your Drive by itself, and a new phone gets everything back when you connect it.'}</p><p class="muted">Mokaa can only see the one file it creates in your Drive.</p><button class="btn" data-act="connect">${drive.err==='expired'?'Connect again':'Connect Google Drive'}</button>`;
   const t=drive.last?new Date(drive.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}):'';
-  const msg=working?'Backing up now':drive.err==='offline'?'No internet. It will back up when you are online.':drive.err==='file'?'The backup file in your Drive could not be read, so Tally left it alone. Your records are safe on this device.':drive.err?'Google did not answer. Tally will try again by itself.':'On. Every change is backed up by itself.';
+  const msg=working?'Backing up now':drive.err==='offline'?'No internet. It will back up when you are online.':drive.err==='file'?'The backup file in your Drive could not be read, so Mokaa left it alone. Your records are safe on this device.':drive.err?'Google did not answer. Mokaa will try again by itself.':'On. Every change is backed up by itself.';
   return h+`<p>${msg}</p>${t?`<p><b>Last backed up:</b> ${t}</p>`:''}<div class="row"><button class="ghost" data-act="syncNow">Back up now</button><button class="link" data-act="disconnect">Disconnect</button></div>`}
 /* Two devices are joined record by record: the newer edit wins and a delete stays deleted. */
 const newer=(a,b)=>!a?b:!b?a:a.u!==b.u?(a.u>b.u?a:b):JSON.stringify(a)>=JSON.stringify(b)?a:b;
@@ -207,10 +208,10 @@ const join=(a,b,f=newer)=>{const m=new Map(a.map(x=>[x.id,x]));for(const x of b)
 function merge(a,b){a=clean(a);const del={...a.del};for(const k in b.del)del[k]=Math.max(del[k]||0,b.del[k]);const live=x=>!(del[x.id]>=x.u);
   const books=join(a.books,b.books,(x,y)=>({...newer({...x,notes:0},{...y,notes:0}),notes:join(x.notes,y.notes)})).map(x=>({...x,notes:x.notes.filter(live).sort((p,q)=>p.at-q.at||(p.id<q.id?-1:1))})).filter(x=>!(del[x.id]>=Math.max(x.u,...x.notes.map(n=>n.u))));
   return {...a,entries:join(a.entries,b.entries).filter(live),books,del,cats:{out:[...new Set([...a.cats.out,...b.cats.out])],in:[...new Set([...a.cats.in,...b.cats.in])]}}}
-function pack(d){d=clean(d);const o=a=>[...a].sort((x,y)=>x.id<y.id?-1:1);return JSON.stringify({app:'tally',v:1,entries:o(d.entries.filter(e=>!e.demo)),books:o(d.books.filter(b=>!b.demo)).map(b=>({...b,notes:o(b.notes)})),cats:{out:[...d.cats.out].sort(),in:[...d.cats.in].sort()},del:Object.fromEntries(Object.entries(d.del).sort(([x],[y])=>x<y?-1:1))})}
+function pack(d){d=clean(d);const o=a=>[...a].sort((x,y)=>x.id<y.id?-1:1);return JSON.stringify({app:'mokaa',v:1,entries:o(d.entries.filter(e=>!e.demo)),books:o(d.books.filter(b=>!b.demo)).map(b=>({...b,notes:o(b.notes)})),cats:{out:[...d.cats.out].sort(),in:[...d.cats.in].sort()},del:Object.fromEntries(Object.entries(d.del).sort(([x],[y])=>x<y?-1:1))})}
 const typing=()=>mic||document.querySelector('dialog[open],.note textarea')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
 let calmT;function calm(){clearTimeout(calmT);if(typing())calmT=setTimeout(calm,2000);else render()} // never redraw under someone's typing
-async function getPass(){if(pass&&pass.till>Date.now())return pass.token;const r=await fetch('/api/token',{method:'POST',headers:{'X-Tally':'1'}});
+async function getPass(){if(pass&&pass.till>Date.now())return pass.token;const r=await fetch('/api/token',{method:'POST',headers:{'X-Mokaa':'1'}});
   if(r.ok){const j=await r.json();pass={token:j.token,till:Date.now()+(j.ttl-120)*1000};return pass.token}
   let e='';try{e=(await r.json()).error}catch{}throw Error(e==='none'?(drive.on?'expired':'none'):e==='expired'||e==='setup'?e:r.status===404||r.status===405?'setup':'google')}
 async function gd(path,o={}){const r=await fetch(API+path,{...o,cache:'no-store',headers:{...o.headers,Authorization:'Bearer '+await getPass()}});if(r.status===401)pass=null;if(!r.ok)throw Error('google');return r}
@@ -219,7 +220,7 @@ async function sync(loud){clearTimeout(timer);if(window.claude)return;if(busy){a
     const q=encodeURIComponent(`name='${FNAME}' and trashed=false`),{files}=await(await gd(`drive/v3/files?q=${q}&orderBy=createdTime&pageSize=10&fields=files(id)`)).json();
     const got=[];for(const f of files){let raw;const t=await(await gd(`drive/v3/files/${f.id}?alt=media`)).text();try{raw=JSON.parse(t);if(!Array.isArray(raw.entries)||!Array.isArray(raw.books))throw 0}catch{throw Error('file')}got.push(clean(raw))}
     const before=pack(S);for(const g of got)S=merge(S,g);const now=pack(S);if(now!==before){store();calm()}
-    if(!got.length){const b='tally'+uid();await gd('upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:FNAME,mimeType:'application/json'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${now}\r\n--${b}--`})}
+    if(!got.length){const b='mokaa'+uid();await gd('upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:FNAME,mimeType:'application/json'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${now}\r\n--${b}--`})}
     else if(got.length>1||pack(got[0])!==now)await gd(`upload/drive/v3/files/${files[0].id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:now});
     for(const f of files.slice(1))await gd('drive/v3/files/'+f.id,{method:'DELETE'}); // spare copies, already joined into the first
     if(pack(S)!==now)again=true;drive.last=Date.now()
@@ -254,15 +255,15 @@ delBook(){$('book').close();remove(()=>S.books,eb,'Book and its notes deleted');
 delNote(b){const k=curBook().id;remove(()=>S.books.find(x=>x.id===k)?.notes,b.dataset.id,'Note deleted');render()},
 editNote(b){const k=curBook(),n=k.notes.find(x=>x.id===b.dataset.id),c=$('n-'+n.id);c.innerHTML='<textarea aria-label="Edit note"></textarea><div class="row"><button class="btn" type="button">Save</button><button class="ghost" type="button">Cancel</button></div>';
   const[x]=c.getElementsByTagName('textarea'),[s,q]=c.getElementsByTagName('button');x.value=n.text;x.focus();q.onclick=()=>render();s.onclick=()=>{const v=x.value.trim();const nk=S.books.find(y=>y.id===k.id),nn=nk?.notes.find(y=>y.id===n.id);if(v&&nn){nn.text=v;nn.u=Date.now();delete nk.demo;save();c.replaceChildren();render()}}},
-csv:async()=>{if(!S.entries.length)return toast('No money records yet.');await file('tally-money-'+today()+'.csv',csv(),'text/csv')},
-txt:async()=>{if(!S.books.length)return toast('No books yet.');await file('tally-book-notes-'+today()+'.txt',txt(),'text/plain')},
-backup:async()=>{if(await file('tally-backup-'+today()+'.json',JSON.stringify(S),'application/json')){S.backup=today();save();render()}},
+csv:async()=>{if(!S.entries.length)return toast('No money records yet.');await file('mokaa-money-'+today()+'.csv',csv(),'text/csv')},
+txt:async()=>{if(!S.books.length)return toast('No books yet.');await file('mokaa-book-notes-'+today()+'.txt',txt(),'text/plain')},
+backup:async()=>{if(await file('mokaa-backup-'+today()+'.json',JSON.stringify(S),'application/json')){S.backup=today();save();render()}},
 restore:()=>$('restore').click(),
 wipe(){toast(drive.on?'Delete every record here and in your Drive backup?':'Delete every record and note?','Yes, delete',()=>{const old=S,t=Date.now(),del={...S.del};for(const x of[...S.entries,...S.books])del[x.id]=t;S=clean({theme:old.theme,del});save();render();
   toast('Everything deleted','Undo',()=>{const u=Date.now()+1;for(const x of[...old.entries,...old.books])x.u=u;S={...old,del:Object.fromEntries(Object.entries(old.del))};save();render()})})},
 connect(){location.href='/api/connect'},
 syncNow(){sync(true)},
-async disconnect(){try{const r=await fetch('/api/disconnect',{method:'POST',headers:{'X-Tally':'1'}});if(!r.ok)throw 0;pass=null;setDrive({on:false,last:0,err:''});toast('Google Drive disconnected. Your backup file is still in your Drive.')}catch{toast('Could not disconnect. Check your internet and try again.')}},
+async disconnect(){try{const r=await fetch('/api/disconnect',{method:'POST',headers:{'X-Mokaa':'1'}});if(!r.ok)throw 0;pass=null;setDrive({on:false,last:0,err:''});toast('Google Drive disconnected. Your backup file is still in your Drive.')}catch{toast('Could not disconnect. Check your internet and try again.')}},
 demo(){addDemo();save();render(true)},
 undemo(){S.entries=S.entries.filter(e=>!e.demo);S.books=S.books.filter(b=>!b.demo);save();render(true)}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)ACT[b.dataset.act]?.(b)});

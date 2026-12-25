@@ -1,4 +1,4 @@
-// Sends the person to Google to approve access to files Tally creates.
+// Sends the person to Google to approve access to files Mokaa creates.
 import {createHash,randomBytes} from 'node:crypto';
 import {ID,SCOPE,FLOW,ready,seal,set,go,back} from './_lib.mjs';
 export default function handler(req,res){

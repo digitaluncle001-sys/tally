@@ -1,4 +1,4 @@
-# Tally
+# Mokaa
 
 Money tracker and book notes in one app. Records are saved on the device first, then backed up automatically to the person's own Google Drive. No database and no build step.
 
@@ -8,8 +8,8 @@ Import this repository in Vercel. Leave Framework Preset as "Other" and the buil
 ## 2. Switch on Google Drive backup (once, about 10 minutes)
 In https://console.cloud.google.com:
 
-1. Create a project called Tally. Under APIs and services, find **Google Drive API** and enable it.
-2. Open **Google Auth Platform** and get started. App name Tally, your email for support and contact, audience **External**.
+1. Create a project called Mokaa. Under APIs and services, find **Google Drive API** and enable it.
+2. Open **Google Auth Platform** and get started. App name Mokaa, your email for support and contact, audience **External**.
 3. Under **Branding**, set the home page to your Vercel address and the privacy page to `https://your-app.vercel.app/privacy.html`. Add your full Vercel address without https (`your-app.vercel.app`) as an authorised domain. Do not upload a logo, since that starts a review.
 4. Under **Data access**, add the scope `https://www.googleapis.com/auth/drive.file`.
 5. Under **Audience**, press **Publish app**. If it stays on Testing, Google ends every connection after 7 days.
@@ -23,7 +23,7 @@ The setup above is done once, by the owner. Everyone else opens the link, taps C
 
 ## How backup works
 - It runs a few seconds after each change, when the app opens, and when the internet returns.
-- It uses one file in Drive. Tally can only see files it created.
+- It uses one file in Drive. Mokaa can only see files it created.
 - Two devices are joined record by record. The newer edit wins.
 - Records go straight from the browser to Drive. The server only handles the Google sign-in.
 - If `GOOGLE_CLIENT_SECRET` changes, everyone connects again. No records are lost.
@@ -35,4 +35,4 @@ The setup above is done once, by the owner. Everyone else opens the link, taps C
 - `archivo*.woff2`: the Archivo font, under the licence in `archivo-LICENSE.txt`
 - `sw.js`: opens the app without internet
 
-Keep the storage key `tally.v1` in `app.js`. Changing it hides people's saved records.
+Keep the storage key `tally.v1` in `app.js`. It keeps the app's first name on purpose. Changing it hides people's saved records.
